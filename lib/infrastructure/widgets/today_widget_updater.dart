@@ -11,14 +11,22 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 
+const todayWidgetSnapshotKey = 'today_tasks_snapshot';
+const todayWidgetUserIdKey = 'today_tasks_user_id';
+const todayWidgetThemeModeKey = 'today_tasks_theme_mode';
+
 abstract interface class TodayWidgetUpdater {
-  Future<Result<Unit>> update(LocalDate date, DailyAgenda agenda);
+  Future<Result<Unit>> update(
+    LocalDate date,
+    DailyAgenda agenda, {
+    required String userId,
+    String? themeMode,
+  });
 
   Future<Result<Unit>> requestPin();
 }
 
 final class HomeWidgetTodayTaskUpdater implements TodayWidgetUpdater {
-  static const _snapshotKey = 'today_tasks_snapshot';
   static const _providerName = 'TodayTasksWidgetProvider';
   static const _providerClass =
       'com.al7474.cadence_tasks.TodayTasksWidgetProvider';
@@ -59,14 +67,41 @@ final class HomeWidgetTodayTaskUpdater implements TodayWidgetUpdater {
   }
 
   @override
-  Future<Result<Unit>> update(LocalDate date, DailyAgenda agenda) async {
+  Future<Result<Unit>> update(
+    LocalDate date,
+    DailyAgenda agenda, {
+    required String userId,
+    String? themeMode,
+  }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const Success<Unit>(Unit.value);
     }
 
     try {
+      final savedUserId = await HomeWidget.saveWidgetData<String>(
+        todayWidgetUserIdKey,
+        userId,
+      );
+      if (savedUserId != true) {
+        return const FailureResult<Unit>(
+          UnavailableFailure('The widget account could not be saved.'),
+        );
+      }
+
+      if (themeMode != null) {
+        final savedThemeMode = await HomeWidget.saveWidgetData<String>(
+          todayWidgetThemeModeKey,
+          themeMode,
+        );
+        if (savedThemeMode != true) {
+          return const FailureResult<Unit>(
+            UnavailableFailure('The widget appearance could not be saved.'),
+          );
+        }
+      }
+
       final saved = await HomeWidget.saveWidgetData<String>(
-        _snapshotKey,
+        todayWidgetSnapshotKey,
         jsonEncode(buildTodayWidgetSnapshot(date, agenda)),
       );
       if (saved != true) {
@@ -109,7 +144,7 @@ Map<String, Object?> buildTodayWidgetSnapshot(
           ...agenda.upcoming,
         ].where((item) => item.status == TaskStatus.pending).toList()
         ..sort(_compareBySchedule);
-  final visibleItems = pendingItems.take(4).toList(growable: false);
+  final visibleItems = pendingItems.take(6).toList(growable: false);
   final dateTime = DateTime(date.year, date.month, date.day);
 
   return {
@@ -119,7 +154,7 @@ Map<String, Object?> buildTodayWidgetSnapshot(
     'remainingCount': pendingItems.length - visibleItems.length,
     'tasks': [
       for (final item in visibleItems)
-        {'title': item.title, 'timeLabel': _timeLabel(item)},
+        {'id': item.id, 'title': item.title, 'timeLabel': _timeLabel(item)},
     ],
   };
 }

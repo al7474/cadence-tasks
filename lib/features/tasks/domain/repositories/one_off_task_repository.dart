@@ -8,4 +8,6 @@ abstract interface class OneOffTaskRepository {
   Future<Result<Unit>> delete(String taskId);
 
   Future<Result<List<OneOffTask>>> getScheduledFor(LocalDate date);
+
+  Future<Result<List<OneOffTask>>> getAllTasks();
 }

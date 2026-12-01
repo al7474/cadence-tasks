@@ -39,6 +39,10 @@ browser.
 
 - Today agenda combines recurring routine occurrences and one-off tasks, with
   complete, skip, snooze, reschedule, edit, and delete actions where applicable.
+- Tasks lists all one-time tasks, including past and completed items, and lets
+  you delete them regardless of status. Routines remain separate. Scheduled
+  pending tasks are marked Not completed 30 minutes after their scheduled start
+  unless completed first; task duration is visual only for this rule.
 - Today, Calendar, and Routines use the same editor for task details, schedule,
   duration, recurrence, and task type. Converting a one-time task to a routine
   carries its status to the first occurrence; converting a routine to a task
@@ -57,8 +61,13 @@ browser.
 - Choose System, Light, or Dark in Settings. The selection is saved on the
   current device or browser; System follows the device appearance automatically.
 - Android includes a home-screen widget with the next pending tasks for today.
-  It reads locally saved data, refreshes when the app syncs or changes tasks,
-  and opens the Today agenda when tapped. Android may defer periodic refreshes.
+  Its initial size spans four launcher columns by three rows, and it adapts the
+  number of visible tasks up to six to the space available. It can complete tasks from
+  the widget and opens the shared task editor to choose a one-time task or
+  routine with an optional date and time. The Add task button stays near the
+  bottom of the widget. Its light, dark, or system appearance follows the app's
+  Settings selection. It reads locally saved data and refreshes when the app
+  syncs or changes tasks. Android may defer periodic refreshes.
 - Android reminders use local notifications with Complete, Snooze, and Skip
   actions. Notification and exact-alarm permissions must be granted on-device.
 - Google sign-in and Firestore synchronization are optional. Without Firebase
@@ -78,7 +87,10 @@ deferred by the OS.
 
 Android notification alarms are scheduled locally and are independent of cloud
 sync. The app reconciles pending reminders on startup and resume and handles
-device reboot. Web does not schedule local notifications.
+device reboot. Android also checks for overdue tasks in a best-effort
+15-minute WorkManager job that can run offline; the OS may delay background
+execution. Web checks overdue tasks when the app is opened or resumed and does
+not schedule local notifications.
 
 ## Architecture
 

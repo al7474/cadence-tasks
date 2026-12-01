@@ -98,6 +98,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               items: agenda.completed,
               color: Theme.of(context).colorScheme.tertiary,
             ),
+          if (agenda.missed.isNotEmpty)
+            _section(
+              title: 'Not completed',
+              items: agenda.missed,
+              color: Theme.of(context).colorScheme.error,
+            ),
         ],
       ),
     );
@@ -422,7 +428,9 @@ class _AgendaSummary extends StatelessWidget {
             Expanded(
               child: Text(
                 pendingCount == 0
-                    ? 'You are all caught up'
+                    ? agenda.missed.isEmpty
+                          ? 'You are all caught up'
+                          : 'No pending items'
                     : '$pendingCount ${pendingCount == 1 ? 'item' : 'items'} '
                           'to take care of',
                 style: Theme.of(context).textTheme.titleMedium,
@@ -467,6 +475,7 @@ class _AgendaItemCard extends StatelessWidget {
     final leadingIcon = switch (status) {
       TaskStatus.completed => Icons.check_circle,
       TaskStatus.skipped => Icons.skip_next,
+      TaskStatus.missed => Icons.error_outline,
       TaskStatus.pending =>
         item.kind == AgendaItemKind.routine
             ? Icons.repeat
@@ -487,9 +496,11 @@ class _AgendaItemCard extends StatelessWidget {
       child: ListTile(
         leading: Icon(
           leadingIcon,
-          color: status == TaskStatus.completed
-              ? Theme.of(context).colorScheme.primary
-              : null,
+          color: switch (status) {
+            TaskStatus.completed => Theme.of(context).colorScheme.primary,
+            TaskStatus.missed => Theme.of(context).colorScheme.error,
+            TaskStatus.pending || TaskStatus.skipped => null,
+          },
         ),
         title: Text(
           item.title,

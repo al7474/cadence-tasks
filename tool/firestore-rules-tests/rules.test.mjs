@@ -70,6 +70,13 @@ test('users can create, update, and delete only their own task documents', async
       mutationId: 'mutation-2',
     }),
   );
+  await assertSucceeds(
+    updateDoc(taskReference, {
+      status: 'missed',
+      updatedAtUtcMillis: 250,
+      mutationId: 'mutation-2b',
+    }),
+  );
   await assertFails(
     updateDoc(taskReference, {
       title: 'Stale update',
@@ -132,6 +139,13 @@ test('users can create, update, and delete only their own task documents', async
       updatedAtUtcMillis: 100,
       deletedAtUtcMillis: null,
       mutationId: 'occurrence-mutation-1',
+    }),
+  );
+  await assertSucceeds(
+    updateDoc(occurrenceReference, {
+      status: 'missed',
+      updatedAtUtcMillis: 200,
+      mutationId: 'occurrence-mutation-2',
     }),
   );
   await assertFails(deleteDoc(otherOccurrenceReference));

@@ -11,6 +11,8 @@ import 'package:cadence_tasks/features/calendar/presentation/screens/calendar_sc
 import 'package:cadence_tasks/features/routines/presentation/screens/routines_screen.dart';
 import 'package:cadence_tasks/features/settings/presentation/screens/settings_screen.dart';
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
+import 'package:cadence_tasks/features/tasks/presentation/screens/tasks_screen.dart';
+import 'package:cadence_tasks/features/tasks/presentation/widgets/task_editor_sheet.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
@@ -29,13 +31,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
   bool _syncInProgress = false;
+  bool _missedTaskReconciliationInProgress = false;
   bool _syncRequested = false;
   bool _hasPendingSyncMutations = false;
+  String? _lastQuickAddRequest;
   Timer? _syncDebounce;
   StreamSubscription<Uri?>? _widgetLaunchSubscription;
 
   static const _pages = [
     TodayScreen(),
+    TasksScreen(),
     CalendarScreen(),
     RoutinesScreen(),
     SettingsScreen(),
@@ -47,12 +52,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _widgetLaunchSubscription = HomeWidget.widgetClicked.listen(
-        _openTodayFromWidget,
+        _handleWidgetLaunch,
       );
       unawaited(_openTodayForInitialWidgetLaunch());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_synchronizeIfReady());
+      unawaited(_reconcileMissedTasks());
       unawaited(_reconcileReminders());
       unawaited(_updateTodayWidget());
     });
@@ -70,6 +76,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_synchronizeIfReady());
+      unawaited(_reconcileMissedTasks());
       unawaited(_reconcileReminders());
       unawaited(_updateTodayWidget());
     }
@@ -78,9 +85,15 @@ class _HomeShellState extends ConsumerState<HomeShell>
   @override
   Widget build(BuildContext context) {
     ref.listen(authStateProvider, (previous, next) {
+      if (next.asData != null) {
+        unawaited(_updateTodayWidget());
+      }
       if (next.asData?.value != null) {
         unawaited(_synchronizeIfReady());
       }
+    });
+    ref.listen(themeModeProvider, (previous, next) {
+      unawaited(_updateTodayWidget());
     });
     ref.listen(pendingSyncOutboxProvider, (previous, next) {
       final pendingMutations = next.asData?.value;
@@ -89,6 +102,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       }
 
       _hasPendingSyncMutations = pendingMutations.isNotEmpty;
+      ref.invalidate(oneOffTasksProvider);
       unawaited(_updateTodayWidget());
       if (_hasPendingSyncMutations) {
         _scheduleSynchronization();
@@ -101,6 +115,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
             case Success<SyncSummary>(:final value):
               if (value.downloaded > 0) {
                 ref.invalidate(dailyAgendaProvider);
+                ref.invalidate(oneOffTasksProvider);
                 ref.invalidate(routinesProvider);
                 unawaited(_updateTodayWidget());
                 ref.read(syncStatusProvider.notifier).state =
@@ -137,6 +152,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
             label: 'Today',
           ),
           NavigationDestination(
+            icon: Icon(Icons.task_outlined),
+            selectedIcon: Icon(Icons.task),
+            label: 'Tasks',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.calendar_view_week_outlined),
             selectedIcon: Icon(Icons.calendar_view_week),
             label: 'Calendar',
@@ -158,17 +178,57 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   Future<void> _openTodayForInitialWidgetLaunch() async {
     final launchUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
-    _openTodayFromWidget(launchUri);
+    _handleWidgetLaunch(launchUri);
   }
 
-  void _openTodayFromWidget(Uri? launchUri) {
-    if (launchUri == null || !mounted || _selectedIndex == 0) {
+  void _handleWidgetLaunch(Uri? launchUri) {
+    if (launchUri == null || !mounted) {
       return;
     }
 
-    setState(() {
-      _selectedIndex = 0;
-    });
+    if (launchUri.host == 'quick-add') {
+      final requestId =
+          launchUri.queryParameters['request'] ?? launchUri.toString();
+      if (_lastQuickAddRequest == requestId) {
+        return;
+      }
+      _lastQuickAddRequest = requestId;
+      if (_selectedIndex != 0) {
+        setState(() {
+          _selectedIndex = 0;
+        });
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_openQuickAddFromWidget());
+        }
+      });
+      return;
+    }
+
+    if (_selectedIndex != 0) {
+      setState(() {
+        _selectedIndex = 0;
+      });
+    }
+  }
+
+  Future<void> _openQuickAddFromWidget() async {
+    final today = LocalDate.fromDateTime(DateTime.now());
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => TaskEditorSheet(initialDate: today),
+    );
+    if (!mounted || saved != true) {
+      return;
+    }
+
+    ref.invalidate(dailyAgendaProvider);
+    ref.invalidate(oneOffTasksProvider);
+    ref.invalidate(routinesProvider);
+    unawaited(_updateTodayWidget());
   }
 
   Future<void> _synchronizeIfReady() async {
@@ -196,6 +256,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 'Last sync: ${value.uploaded} uploaded, '
                 '${value.downloaded} downloaded.';
             ref.invalidate(dailyAgendaProvider);
+            ref.invalidate(oneOffTasksProvider);
             ref.invalidate(routinesProvider);
             unawaited(_updateTodayWidget());
           case FailureResult<SyncSummary>(:final failure):
@@ -257,7 +318,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
     final result = await ref
         .read(todayWidgetUpdaterProvider)
-        .update(today, agenda);
+        .update(
+          today,
+          agenda,
+          userId: ref.read(activeUserIdProvider),
+          themeMode: ref.read(themeModeProvider).name,
+        );
     if (!mounted) {
       return;
     }
@@ -281,6 +347,34 @@ class _HomeShellState extends ConsumerState<HomeShell>
       case FailureResult<Unit>(:final failure):
         ref.read(notificationSetupErrorProvider.notifier).state =
             failure.message;
+    }
+  }
+
+  Future<void> _reconcileMissedTasks() async {
+    if (_missedTaskReconciliationInProgress) {
+      return;
+    }
+
+    _missedTaskReconciliationInProgress = true;
+    try {
+      final result = await ref.read(markMissedAgendaItemsProvider).execute();
+      if (!mounted) {
+        return;
+      }
+
+      switch (result) {
+        case Success<Unit>():
+          ref.read(missedTaskReconciliationErrorProvider.notifier).state = null;
+          ref.invalidate(dailyAgendaProvider);
+          ref.invalidate(oneOffTasksProvider);
+          ref.invalidate(routinesProvider);
+          unawaited(_updateTodayWidget());
+        case FailureResult<Unit>(:final failure):
+          ref.read(missedTaskReconciliationErrorProvider.notifier).state =
+              failure.message;
+      }
+    } finally {
+      _missedTaskReconciliationInProgress = false;
     }
   }
 }

@@ -34,6 +34,12 @@ void main() {
           startDate: today,
           targetTime: time(12, 0),
         ),
+        routine(
+          id: 'missed',
+          title: 'Missed routine',
+          startDate: today,
+          targetTime: time(13, 0),
+        ),
       ];
       final states = [
         occurrenceState(
@@ -46,6 +52,11 @@ void main() {
           routineId: 'skipped',
           occurrenceDate: today,
           status: TaskStatus.skipped,
+        ),
+        occurrenceState(
+          routineId: 'missed',
+          occurrenceDate: today,
+          status: TaskStatus.missed,
         ),
       ];
       final tasks = [
@@ -82,6 +93,9 @@ void main() {
       expect(agenda.completed.map((item) => item.title).toList(), [
         'Completed routine',
         'Skipped routine',
+      ]);
+      expect(agenda.missed.map((item) => item.title).toList(), [
+        'Missed routine',
       ]);
     });
 
@@ -191,6 +205,7 @@ void main() {
       expect(agenda.overdue, isEmpty);
       expect(agenda.upcoming, isEmpty);
       expect(agenda.completed, isEmpty);
+      expect(agenda.missed, isEmpty);
     });
 
     test('keeps task kinds identifiable after merging', () {

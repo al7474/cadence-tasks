@@ -573,6 +573,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       TaskStatus.pending => 'Pending',
       TaskStatus.completed => 'Completed',
       TaskStatus.skipped => 'Skipped',
+      TaskStatus.missed => 'Not completed',
     };
   }
 
@@ -1041,15 +1042,18 @@ class _TimedEventBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isComplete = item.status != TaskStatus.pending;
+    final backgroundColor = switch (item.status) {
+      TaskStatus.pending => colorScheme.primaryContainer,
+      TaskStatus.completed ||
+      TaskStatus.skipped => colorScheme.surfaceContainerHighest,
+      TaskStatus.missed => colorScheme.errorContainer,
+    };
     final timeRange = _timeRange(context, item);
 
     return Tooltip(
       message: '${item.title} · $timeRange',
       child: Material(
-        color: isComplete
-            ? colorScheme.surfaceContainerHighest
-            : colorScheme.primaryContainer,
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(5),
         child: InkWell(
           onTap: onTap,
@@ -1116,7 +1120,6 @@ class _MobileEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isComplete = item.status != TaskStatus.pending;
     final time = item.scheduledTime;
     final timeLabel = time == null
         ? item.kind == AgendaItemKind.routine
@@ -1126,7 +1129,12 @@ class _MobileEventCard extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 4),
-      color: isComplete ? colorScheme.surfaceContainerHighest : null,
+      color: switch (item.status) {
+        TaskStatus.pending => null,
+        TaskStatus.completed ||
+        TaskStatus.skipped => colorScheme.surfaceContainerHighest,
+        TaskStatus.missed => colorScheme.errorContainer,
+      },
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -1135,11 +1143,15 @@ class _MobileEventCard extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                item.kind == AgendaItemKind.routine
+                item.status == TaskStatus.missed
+                    ? Icons.error_outline
+                    : item.kind == AgendaItemKind.routine
                     ? Icons.repeat
                     : Icons.task_alt_outlined,
                 size: 18,
-                color: colorScheme.primary,
+                color: item.status == TaskStatus.missed
+                    ? colorScheme.error
+                    : colorScheme.primary,
               ),
               const SizedBox(width: 10),
               Expanded(

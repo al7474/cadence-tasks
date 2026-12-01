@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/domain_test_factories.dart';
 
 void main() {
-  test('snapshot shows the next four pending items in schedule order', () {
+  test('snapshot shows the next six pending items in schedule order', () {
     final today = date(2026, 11, 28);
     final agenda = DailyAgenda(
       overdue: [
@@ -19,6 +19,8 @@ void main() {
         _item(id: 'no-time', title: 'Any time task', date: today),
         _item(id: 'midday', title: 'Lunch', date: today, hour: 12),
         _item(id: 'afternoon', title: 'Call', date: today, hour: 15),
+        _item(id: 'late-2', title: 'Review notes', date: today, hour: 20),
+        _item(id: 'late-3', title: 'Prepare bag', date: today, hour: 21),
       ],
       completed: [
         _item(
@@ -29,22 +31,35 @@ void main() {
           status: TaskStatus.completed,
         ),
       ],
+      missed: [
+        _item(
+          id: 'missed',
+          title: 'Missed task',
+          date: today,
+          hour: 7,
+          status: TaskStatus.missed,
+        ),
+      ],
     );
 
     final snapshot = buildTodayWidgetSnapshot(today, agenda);
     final tasks = snapshot['tasks']! as List<Map<String, String>>;
 
     expect(snapshot['date'], '2026-11-28');
-    expect(snapshot['pendingCount'], 5);
+    expect(snapshot['pendingCount'], 7);
     expect(snapshot['remainingCount'], 1);
     expect(tasks.map((task) => task['title']), [
       'Morning routine',
       'Lunch',
       'Call',
       'Evening walk',
+      'Review notes',
+      'Prepare bag',
     ]);
+    expect(tasks.first['id'], 'morning');
     expect(tasks.first['timeLabel'], '8:00 AM');
     expect(tasks.any((task) => task['title'] == 'Finished task'), isFalse);
+    expect(tasks.any((task) => task['title'] == 'Missed task'), isFalse);
   });
 
   test('snapshot includes all-day tasks after timed tasks', () {

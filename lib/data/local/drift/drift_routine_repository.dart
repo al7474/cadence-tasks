@@ -205,6 +205,25 @@ final class DriftRoutineRepository implements RoutineRepository {
     );
   }
 
+  @override
+  Future<Result<List<RoutineOccurrenceState>>> getAllOccurrenceStates() async {
+    final rows =
+        await (_database.select(_database.routineOccurrenceLogs)
+              ..where(
+                (row) =>
+                    row.userId.equals(userId) & row.deletedAtUtcMillis.isNull(),
+              )
+              ..orderBy([
+                (row) => OrderingTerm.asc(row.occurrenceDate),
+                (row) => OrderingTerm.asc(row.routineId),
+              ]))
+            .get();
+
+    return Success<List<RoutineOccurrenceState>>(
+      rows.map(DriftRecordMappers.occurrenceFromRow).toList(growable: false),
+    );
+  }
+
   static String _occurrenceRecordId(RoutineOccurrenceState state) {
     return '${state.routineId}:${state.occurrenceDate.iso8601}';
   }

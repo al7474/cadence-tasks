@@ -49,6 +49,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Your day is clear'), findsOneWidget);
+    expect(find.text('Tasks'), findsOneWidget);
   });
 
   testWidgets('CadenceApp follows the device brightness setting', (
@@ -813,7 +814,12 @@ final class _FakeTodayWidgetUpdater implements TodayWidgetUpdater {
   }
 
   @override
-  Future<Result<Unit>> update(LocalDate date, DailyAgenda agenda) async {
+  Future<Result<Unit>> update(
+    LocalDate date,
+    DailyAgenda agenda, {
+    required String userId,
+    String? themeMode,
+  }) async {
     return const Success<Unit>(Unit.value);
   }
 }

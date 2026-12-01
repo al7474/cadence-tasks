@@ -142,7 +142,10 @@ final class AgendaActionsController {
       status: status,
       completedAtUtc: status == TaskStatus.completed ? _clock().toUtc() : null,
       snoozedUntilUtc: status == TaskStatus.pending
-          ? snoozedUntilUtc ?? existing?.snoozedUntilUtc
+          ? snoozedUntilUtc ??
+                (existing?.status == TaskStatus.missed
+                    ? _clock().toUtc()
+                    : existing?.snoozedUntilUtc)
           : null,
       rescheduledDate:
           rescheduledDate ?? existing?.rescheduledDate ?? _dateIfMoved(item),
@@ -219,10 +222,14 @@ final class AgendaActionsController {
       notes: task.notes,
       scheduledDate: scheduledDate ?? task.scheduledDate,
       scheduledTime: scheduledTime ?? task.scheduledTime,
+      durationMinutes: task.durationMinutes,
       reminderEnabled: reminderEnabled ?? task.reminderEnabled,
       status: status,
       completedAtUtc: status == TaskStatus.completed ? _clock().toUtc() : null,
-      snoozedUntilUtc: status == TaskStatus.pending ? snoozedUntilUtc : null,
+      snoozedUntilUtc: status == TaskStatus.pending
+          ? snoozedUntilUtc ??
+                (task.status == TaskStatus.missed ? _clock().toUtc() : null)
+          : null,
     );
     late final OneOffTask updatedTask;
     switch (updatedTaskResult) {

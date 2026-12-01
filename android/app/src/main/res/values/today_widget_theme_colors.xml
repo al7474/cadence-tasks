@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="today_widget_light_background">#E7F4EE</color>
+    <color name="today_widget_light_border">#C5D8CF</color>
+    <color name="today_widget_light_primary_text">#183D31</color>
+    <color name="today_widget_light_secondary_text">#4D665B</color>
+    <color name="today_widget_light_accent">#176D55</color>
+    <color name="today_widget_light_on_accent">#FFFFFF</color>
+    <color name="today_widget_dark_background">#202B26</color>
+    <color name="today_widget_dark_border">#43574C</color>
+    <color name="today_widget_dark_primary_text">#E3F1E9</color>
+    <color name="today_widget_dark_secondary_text">#B8CCBF</color>
+    <color name="today_widget_dark_accent">#A5D6C1</color>
+    <color name="today_widget_dark_on_accent">#202B26</color>
+</resources>

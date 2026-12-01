@@ -135,4 +135,25 @@ final class DriftOneOffTaskRepository implements OneOffTaskRepository {
       rows.map(DriftRecordMappers.oneOffTaskFromRow).toList(growable: false),
     );
   }
+
+  @override
+  Future<Result<List<OneOffTask>>> getAllTasks() async {
+    final rows =
+        await (_database.select(_database.oneOffTasks)
+              ..where(
+                (task) =>
+                    task.userId.equals(userId) &
+                    task.deletedAtUtcMillis.isNull(),
+              )
+              ..orderBy([
+                (task) => OrderingTerm.asc(task.scheduledDate),
+                (task) => OrderingTerm.asc(task.scheduledTimeMinutes),
+                (task) => OrderingTerm.asc(task.title),
+              ]))
+            .get();
+
+    return Success<List<OneOffTask>>(
+      rows.map(DriftRecordMappers.oneOffTaskFromRow).toList(growable: false),
+    );
+  }
 }

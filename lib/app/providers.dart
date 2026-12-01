@@ -16,6 +16,7 @@ import 'package:cadence_tasks/data/remote/firebase/firebase_sync_coordinator.dar
 import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/domain/repositories/daily_agenda_repository.dart';
 import 'package:cadence_tasks/features/agenda/domain/use_cases/get_daily_agenda.dart';
+import 'package:cadence_tasks/features/agenda/domain/use_cases/mark_missed_agenda_items.dart';
 import 'package:cadence_tasks/features/agenda/presentation/controllers/agenda_actions_controller.dart';
 import 'package:cadence_tasks/features/authentication/domain/auth_user.dart';
 import 'package:cadence_tasks/features/authentication/domain/authentication_repository.dart';
@@ -24,6 +25,7 @@ import 'package:cadence_tasks/features/calendar/domain/calendar_display_settings
 import 'package:cadence_tasks/features/routines/domain/repositories/routine_repository.dart';
 import 'package:cadence_tasks/features/routines/domain/routine_template.dart';
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
+import 'package:cadence_tasks/features/tasks/domain/one_off_task.dart';
 import 'package:cadence_tasks/features/tasks/domain/repositories/one_off_task_repository.dart';
 import 'package:cadence_tasks/features/tasks/domain/task_type_conversion_repository.dart';
 import 'package:cadence_tasks/infrastructure/firebase/firebase_bootstrap.dart';
@@ -144,6 +146,10 @@ final reminderReconcilerProvider = Provider<ReminderReconciler>((ref) {
 
 final notificationSetupErrorProvider = StateProvider<String?>((ref) => null);
 
+final missedTaskReconciliationErrorProvider = StateProvider<String?>(
+  (ref) => null,
+);
+
 final syncStatusProvider = StateProvider<String?>((ref) => null);
 
 final todayWidgetErrorProvider = StateProvider<String?>((ref) => null);
@@ -169,6 +175,13 @@ final agendaActionsControllerProvider = Provider<AgendaActionsController>((
   );
 });
 
+final markMissedAgendaItemsProvider = Provider<MarkMissedAgendaItems>((ref) {
+  return MarkMissedAgendaItems(
+    routines: ref.watch(routineRepositoryProvider),
+    oneOffTasks: ref.watch(oneOffTaskRepositoryProvider),
+  );
+});
+
 final dailyAgendaProvider = FutureProvider.family<DailyAgenda, LocalDate>((
   ref,
   date,
@@ -190,6 +203,17 @@ final dailyAgendaProvider = FutureProvider.family<DailyAgenda, LocalDate>((
   return switch (result) {
     Success<DailyAgenda>(:final value) => value,
     FailureResult<DailyAgenda>(:final failure) => throw StateError(
+      failure.message,
+    ),
+  };
+});
+
+final oneOffTasksProvider = FutureProvider<List<OneOffTask>>((ref) async {
+  final result = await ref.watch(oneOffTaskRepositoryProvider).getAllTasks();
+
+  return switch (result) {
+    Success<List<OneOffTask>>(:final value) => value,
+    FailureResult<List<OneOffTask>>(:final failure) => throw StateError(
       failure.message,
     ),
   };

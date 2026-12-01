@@ -17,4 +17,6 @@ abstract interface class RoutineRepository {
   Future<Result<List<RoutineOccurrenceState>>> getOccurrenceStatesAffecting(
     LocalDate date,
   );
+
+  Future<Result<List<RoutineOccurrenceState>>> getAllOccurrenceStates();
 }

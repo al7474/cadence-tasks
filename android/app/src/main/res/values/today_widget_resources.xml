@@ -5,29 +5,50 @@
     <color name="today_widget_primary_text">#183D31</color>
     <color name="today_widget_secondary_text">#4D665B</color>
     <color name="today_widget_accent">#176D55</color>
+    <color name="today_widget_on_accent">#FFFFFF</color>
 
     <string name="today_widget_heading">Tasks for today</string>
     <string name="today_widget_description">See your upcoming tasks for today</string>
     <string name="today_widget_empty">No pending tasks today</string>
     <string name="today_widget_open_to_refresh">Open Cadence Tasks to refresh the list for today</string>
+    <string name="today_widget_resize_to_see_tasks">Resize the widget to see tasks</string>
+    <string name="today_widget_add_task">Add task</string>
+    <string name="today_widget_add_task_description">Add a one-time task for today</string>
+    <string name="today_widget_complete">Done</string>
+    <string name="today_widget_complete_description">Mark task complete</string>
 
     <plurals name="today_widget_pending_count">
         <item quantity="one">%d item pending</item>
         <item quantity="other">%d items pending</item>
     </plurals>
-    <plurals name="today_widget_more_count">
-        <item quantity="one">and %d more</item>
-        <item quantity="other">and %d more</item>
-    </plurals>
-
-    <style name="TodayTasksWidgetTask">
+    <style name="TodayTasksWidgetTaskRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="TodayTasksWidgetTask">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
-        <item name="android:paddingTop">3dp</item>
-        <item name="android:paddingBottom">3dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textColor">@color/today_widget_primary_text</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="TodayTasksWidgetComplete">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:contentDescription">@string/today_widget_complete_description</item>
+        <item name="android:gravity">center</item>
+        <item name="android:text">@string/today_widget_complete</item>
+        <item name="android:textColor">@color/today_widget_accent</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

@@ -113,9 +113,12 @@ final class DailyAgendaBuilder {
     final overdue = <AgendaItem>[];
     final upcoming = <AgendaItem>[];
     final completed = <AgendaItem>[];
+    final missed = <AgendaItem>[];
 
     for (final item in items) {
-      if (item.status == TaskStatus.completed ||
+      if (item.status == TaskStatus.missed) {
+        missed.add(item);
+      } else if (item.status == TaskStatus.completed ||
           item.status == TaskStatus.skipped) {
         completed.add(item);
       } else if (_isOverdue(item, nowDate, nowTime)) {
@@ -128,11 +131,13 @@ final class DailyAgendaBuilder {
     overdue.sort(_compareBySchedule);
     upcoming.sort(_compareBySchedule);
     completed.sort(_compareBySchedule);
+    missed.sort(_compareBySchedule);
 
     return DailyAgenda(
       overdue: overdue,
       upcoming: upcoming,
       completed: completed,
+      missed: missed,
     );
   }
 

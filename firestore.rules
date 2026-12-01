@@ -140,7 +140,8 @@ service cloud.firestore {
         && request.resource.data.status in [
           'pending',
           'completed',
-          'skipped'
+          'skipped',
+          'missed'
         ];
       allow update: if signedInAs(userId)
         && hasValidMetadata(userId)
@@ -165,7 +166,8 @@ service cloud.firestore {
         && request.resource.data.status in [
           'pending',
           'completed',
-          'skipped'
+          'skipped',
+          'missed'
         ]
         && hasNewerVersion();
       allow delete: if signedInAs(userId);
@@ -199,7 +201,8 @@ service cloud.firestore {
         && request.resource.data.status in [
           'pending',
           'completed',
-          'skipped'
+          'skipped',
+          'missed'
         ];
       allow update: if signedInAs(userId)
         && hasValidMetadata(userId)
@@ -228,7 +231,8 @@ service cloud.firestore {
         && request.resource.data.status in [
           'pending',
           'completed',
-          'skipped'
+          'skipped',
+          'missed'
         ];
       allow delete: if signedInAs(userId);
     }

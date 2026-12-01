@@ -5,4 +5,5 @@
     <color name="today_widget_primary_text">#E3F1E9</color>
     <color name="today_widget_secondary_text">#B8CCBF</color>
     <color name="today_widget_accent">#A5D6C1</color>
+    <color name="today_widget_on_accent">#202B26</color>
 </resources>
