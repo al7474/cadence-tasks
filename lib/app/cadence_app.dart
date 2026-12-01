@@ -38,8 +38,19 @@ class _CadenceAppState extends ConsumerState<CadenceApp> {
       title: 'Cadence Tasks',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
+      themeMode: ref.watch(themeModeProvider),
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF456B5B)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF456B5B),
+          brightness: Brightness.light,
+        ),
+        useMaterial3: true,
+      ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF456B5B),
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
       ),
       home: const HomeShell(),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cadence_tasks/app/providers.dart';
 import 'package:cadence_tasks/core/domain/result.dart';
 import 'package:cadence_tasks/features/authentication/domain/auth_user.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -27,12 +30,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final syncStatus = ref.watch(syncStatusProvider);
     final firebaseState = ref.watch(firebaseBootstrapStateProvider);
     final authState = ref.watch(authStateProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final todayWidgetError = ref.watch(todayWidgetErrorProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!kIsWeb) ...[
+            _todayWidgetCard(context),
+            const SizedBox(height: 8),
+          ],
+          if (todayWidgetError != null) ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.widgets_outlined),
+                title: const Text('Home screen widget not updated'),
+                subtitle: Text(todayWidgetError),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          _appearanceCard(context, themeMode),
+          const SizedBox(height: 8),
           const CalendarHoursCard(),
           const SizedBox(height: 8),
           Card(
@@ -98,6 +119,131 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Widget _todayWidgetCard(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Android home-screen widget',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'See your next pending tasks for today from your home screen.',
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _isWorking ? null : _requestTodayWidget,
+              icon: const Icon(Icons.widgets_outlined),
+              label: const Text('Add home-screen widget'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _requestTodayWidget() async {
+    final result = await ref.read(todayWidgetUpdaterProvider).requestPin();
+    if (!mounted) {
+      return;
+    }
+
+    switch (result) {
+      case Success<Unit>():
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Confirm the prompt to add the widget to your home screen.',
+            ),
+          ),
+        );
+      case FailureResult<Unit>(:final failure):
+        _showError(failure.message);
+    }
+  }
+
+  Widget _appearanceCard(BuildContext context, ThemeMode themeMode) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text(
+              'Follow your device setting or choose a theme for this device.',
+            ),
+            const SizedBox(height: 12),
+            InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Theme',
+                border: OutlineInputBorder(),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<ThemeMode>(
+                  value: themeMode,
+                  isExpanded: true,
+                  items: [
+                    for (final mode in ThemeMode.values)
+                      DropdownMenuItem<ThemeMode>(
+                        value: mode,
+                        child: Text(_themeModeLabel(mode)),
+                      ),
+                  ],
+                  onChanged: (mode) {
+                    if (mode != null) {
+                      unawaited(_saveThemeMode(mode));
+                    }
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveThemeMode(ThemeMode mode) async {
+    try {
+      final saved = await ref
+          .read(sharedPreferencesProvider)
+          .setString(themeModePreferenceKey, mode.name);
+      if (!mounted) {
+        return;
+      }
+      if (!saved) {
+        _showError('The appearance setting could not be saved on this device.');
+        return;
+      }
+      ref.read(themeModeProvider.notifier).state = mode;
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showError(
+          'The appearance setting could not be saved: '
+          '${error.message ?? error.code}.',
+        );
+      }
+    } on MissingPluginException catch (error) {
+      if (mounted) {
+        _showError('Appearance settings are unavailable: ${error.message}.');
+      }
+    }
+  }
+
+  static String _themeModeLabel(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.system => 'System',
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+    };
   }
 
   Widget _cloudSyncCard(

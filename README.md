@@ -54,6 +54,11 @@ browser.
 - Routines support daily, selected-weekday, and custom-interval recurrence.
 - Drift is the local source of truth on Android and Web, so agenda reads and
   writes work without a network connection.
+- Choose System, Light, or Dark in Settings. The selection is saved on the
+  current device or browser; System follows the device appearance automatically.
+- Android includes a home-screen widget with the next pending tasks for today.
+  It reads locally saved data, refreshes when the app syncs or changes tasks,
+  and opens the Today agenda when tapped. Android may defer periodic refreshes.
 - Android reminders use local notifications with Complete, Snooze, and Skip
   actions. Notification and exact-alarm permissions must be granted on-device.
 - Google sign-in and Firestore synchronization are optional. Without Firebase

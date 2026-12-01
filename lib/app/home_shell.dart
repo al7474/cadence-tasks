@@ -1,16 +1,22 @@
 import 'dart:async';
 
 import 'package:cadence_tasks/app/providers.dart';
+import 'package:cadence_tasks/core/domain/local_date.dart';
+import 'package:cadence_tasks/core/domain/local_time.dart';
 import 'package:cadence_tasks/core/domain/result.dart';
+import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
+import 'package:cadence_tasks/features/agenda/domain/use_cases/get_daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/presentation/screens/today_screen.dart';
 import 'package:cadence_tasks/features/calendar/presentation/screens/calendar_screen.dart';
 import 'package:cadence_tasks/features/routines/presentation/screens/routines_screen.dart';
 import 'package:cadence_tasks/features/settings/presentation/screens/settings_screen.dart';
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -26,6 +32,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   bool _syncRequested = false;
   bool _hasPendingSyncMutations = false;
   Timer? _syncDebounce;
+  StreamSubscription<Uri?>? _widgetLaunchSubscription;
 
   static const _pages = [
     TodayScreen(),
@@ -38,15 +45,23 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _widgetLaunchSubscription = HomeWidget.widgetClicked.listen(
+        _openTodayFromWidget,
+      );
+      unawaited(_openTodayForInitialWidgetLaunch());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_synchronizeIfReady());
       unawaited(_reconcileReminders());
+      unawaited(_updateTodayWidget());
     });
   }
 
   @override
   void dispose() {
     _syncDebounce?.cancel();
+    unawaited(_widgetLaunchSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -56,6 +71,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     if (state == AppLifecycleState.resumed) {
       unawaited(_synchronizeIfReady());
       unawaited(_reconcileReminders());
+      unawaited(_updateTodayWidget());
     }
   }
 
@@ -73,6 +89,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       }
 
       _hasPendingSyncMutations = pendingMutations.isNotEmpty;
+      unawaited(_updateTodayWidget());
       if (_hasPendingSyncMutations) {
         _scheduleSynchronization();
       }
@@ -85,6 +102,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
               if (value.downloaded > 0) {
                 ref.invalidate(dailyAgendaProvider);
                 ref.invalidate(routinesProvider);
+                unawaited(_updateTodayWidget());
                 ref.read(syncStatusProvider.notifier).state =
                     'Live sync: ${value.downloaded} downloaded.';
               }
@@ -138,6 +156,21 @@ class _HomeShellState extends ConsumerState<HomeShell>
     );
   }
 
+  Future<void> _openTodayForInitialWidgetLaunch() async {
+    final launchUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+    _openTodayFromWidget(launchUri);
+  }
+
+  void _openTodayFromWidget(Uri? launchUri) {
+    if (launchUri == null || !mounted || _selectedIndex == 0) {
+      return;
+    }
+
+    setState(() {
+      _selectedIndex = 0;
+    });
+  }
+
   Future<void> _synchronizeIfReady() async {
     if (_syncInProgress) {
       _syncRequested = true;
@@ -164,6 +197,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 '${value.downloaded} downloaded.';
             ref.invalidate(dailyAgendaProvider);
             ref.invalidate(routinesProvider);
+            unawaited(_updateTodayWidget());
           case FailureResult<SyncSummary>(:final failure):
             ref.read(syncStatusProvider.notifier).state = failure.message;
         }
@@ -185,6 +219,54 @@ class _HomeShellState extends ConsumerState<HomeShell>
         unawaited(_synchronizeIfReady());
       }
     });
+  }
+
+  Future<void> _updateTodayWidget() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+
+    final today = LocalDate.fromDateTime(DateTime.now());
+    final now = DateTime.now();
+    final nowTimeResult = LocalTime.fromMinutesSinceMidnight(
+      now.hour * 60 + now.minute,
+    );
+    late final LocalTime nowTime;
+    switch (nowTimeResult) {
+      case Success<LocalTime>(:final value):
+        nowTime = value;
+      case FailureResult<LocalTime>(:final failure):
+        ref.read(todayWidgetErrorProvider.notifier).state = failure.message;
+        return;
+    }
+
+    final agendaResult = await GetDailyAgenda(
+      repository: ref.read(dailyAgendaRepositoryProvider),
+    ).execute(date: today, nowDate: today, nowTime: nowTime);
+    if (!mounted) {
+      return;
+    }
+    late final DailyAgenda agenda;
+    switch (agendaResult) {
+      case Success<DailyAgenda>(:final value):
+        agenda = value;
+      case FailureResult<DailyAgenda>(:final failure):
+        ref.read(todayWidgetErrorProvider.notifier).state = failure.message;
+        return;
+    }
+
+    final result = await ref
+        .read(todayWidgetUpdaterProvider)
+        .update(today, agenda);
+    if (!mounted) {
+      return;
+    }
+    switch (result) {
+      case Success<Unit>():
+        ref.read(todayWidgetErrorProvider.notifier).state = null;
+      case FailureResult<Unit>(:final failure):
+        ref.read(todayWidgetErrorProvider.notifier).state = failure.message;
+    }
   }
 
   Future<void> _reconcileReminders() async {

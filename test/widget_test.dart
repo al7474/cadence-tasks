@@ -19,12 +19,14 @@ import 'package:cadence_tasks/features/settings/presentation/screens/settings_sc
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
 import 'package:cadence_tasks/features/tasks/presentation/widgets/task_editor_sheet.dart';
 import 'package:cadence_tasks/infrastructure/firebase/firebase_bootstrap.dart';
+import 'package:cadence_tasks/infrastructure/widgets/today_widget_updater.dart';
 import 'package:drift/native.dart';
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'support/domain_test_factories.dart';
 
 void main() {
@@ -47,6 +49,89 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Your day is clear'), findsOneWidget);
+  });
+
+  testWidgets('CadenceApp follows the device brightness setting', (
+    WidgetTester tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await database.close();
+    });
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(database)],
+        child: const CadenceApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.text('Your day is clear'))).brightness,
+      Brightness.light,
+    );
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.text('Your day is clear'))).brightness,
+      Brightness.dark,
+    );
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.system,
+    );
+  });
+
+  testWidgets('appearance setting overrides system mode and is persisted', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await database.close();
+      tester.platformDispatcher.clearPlatformBrightnessTestValue();
+    });
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(database),
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          firebaseBootstrapStateProvider.overrideWithValue(
+            const FirebaseOfflineMode(),
+          ),
+          calendarDisplaySettingsProvider.overrideWith(
+            (ref) => Stream.value(CalendarDisplaySettings.defaults),
+          ),
+        ],
+        child: const CadenceApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButton<ThemeMode>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.byType(SettingsScreen))).brightness,
+      Brightness.dark,
+    );
+    expect(preferences.getString(themeModePreferenceKey), 'dark');
+    expect(themeModeFromPreferences(preferences), ThemeMode.dark);
   });
 
   testWidgets('calendar opens a shared editor for tasks and routines', (
@@ -401,10 +486,54 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.scrollUntilVisible(
+      find.text('On-device storage'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
 
     expect(find.text('On-device storage'), findsOneWidget);
     expect(find.text('Offline-only mode'), findsNothing);
     expect(find.textContaining('MVP'), findsNothing);
+  });
+
+  testWidgets('Settings lets Android users request the Today widget', (
+    WidgetTester tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final widgetUpdater = _FakeTodayWidgetUpdater();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await database.close();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(database),
+          todayWidgetUpdaterProvider.overrideWithValue(widgetUpdater),
+          firebaseBootstrapStateProvider.overrideWithValue(
+            const FirebaseOfflineMode(),
+          ),
+          calendarDisplaySettingsProvider.overrideWith(
+            (ref) => Stream.value(CalendarDisplaySettings.defaults),
+          ),
+        ],
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Add home-screen widget'));
+    await tester.tap(find.text('Add home-screen widget'));
+    await tester.pumpAndSettle();
+
+    expect(widgetUpdater.pinRequests, 1);
+    expect(
+      find.text('Confirm the prompt to add the widget to your home screen.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('calendar displays a timed task as a duration block on mobile', (
@@ -672,4 +801,19 @@ final class _NoopNotificationScheduler implements NotificationScheduler {
   @override
   Future<Result<Unit>> cancelAllReminders() async =>
       const Success<Unit>(Unit.value);
+}
+
+final class _FakeTodayWidgetUpdater implements TodayWidgetUpdater {
+  int pinRequests = 0;
+
+  @override
+  Future<Result<Unit>> requestPin() async {
+    pinRequests++;
+    return const Success<Unit>(Unit.value);
+  }
+
+  @override
+  Future<Result<Unit>> update(LocalDate date, DailyAgenda agenda) async {
+    return const Success<Unit>(Unit.value);
+  }
 }

@@ -190,10 +190,17 @@ jobs:
             echo "::error::The release APK must be Cadence Tasks for ARM64 only."
             exit 1
           fi
-          if [[ "${resources}" != *ic_notification* ]]; then
-            echo "::error::The release APK is missing the Android notification drawable."
-            exit 1
-          fi
+          for resource in \
+            drawable/ic_notification \
+            drawable/today_tasks_widget_background \
+            layout/today_tasks_widget \
+            xml/today_tasks_widget_info
+          do
+            if [[ "${resources}" != *"${resource}"* ]]; then
+              echo "::error::The release APK is missing Android resource ${resource}."
+              exit 1
+            fi
+          done
           if [[ -z "${signer_sha1}" ]]; then
             echo "::error::Could not extract the APK signer SHA-1. apksigner output follows:"
             printf '%s\n' "${signer_report}"

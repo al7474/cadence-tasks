@@ -29,9 +29,32 @@ import 'package:cadence_tasks/features/tasks/domain/task_type_conversion_reposit
 import 'package:cadence_tasks/infrastructure/firebase/firebase_bootstrap.dart';
 import 'package:cadence_tasks/infrastructure/notifications/local_notification_scheduler.dart';
 import 'package:cadence_tasks/infrastructure/notifications/reminder_reconciler.dart';
+import 'package:cadence_tasks/infrastructure/widgets/today_widget_updater.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+// Keep compatibility with the declared Flutter 3.38.1 minimum.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const themeModePreferenceKey = 'app_theme_mode';
+
+final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+
+ThemeMode themeModeFromPreferences(SharedPreferences preferences) {
+  final savedName = preferences.getString(themeModePreferenceKey);
+  for (final mode in ThemeMode.values) {
+    if (mode.name == savedName) {
+      return mode;
+    }
+  }
+  return ThemeMode.system;
+}
+
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw StateError('Shared preferences must be provided at app startup.');
+});
 
 final firebaseBootstrapStateProvider = Provider<FirebaseBootstrapState>(
   (ref) => const FirebaseOfflineMode(),
@@ -122,6 +145,12 @@ final reminderReconcilerProvider = Provider<ReminderReconciler>((ref) {
 final notificationSetupErrorProvider = StateProvider<String?>((ref) => null);
 
 final syncStatusProvider = StateProvider<String?>((ref) => null);
+
+final todayWidgetErrorProvider = StateProvider<String?>((ref) => null);
+
+final todayWidgetUpdaterProvider = Provider<TodayWidgetUpdater>((ref) {
+  return HomeWidgetTodayTaskUpdater();
+});
 
 final dailyAgendaRepositoryProvider = Provider<DailyAgendaRepository>((ref) {
   return DriftDailyAgendaRepository(
