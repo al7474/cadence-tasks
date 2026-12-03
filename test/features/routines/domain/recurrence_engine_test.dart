@@ -71,6 +71,40 @@ void main() {
       );
     });
 
+    test('monthly recurrence stays anchored to the start day', () {
+      final monthly = routine(
+        id: 'monthly',
+        title: 'Monthly routine',
+        startDate: date(2026, 1, 31),
+        targetTime: time(9, 0),
+        recurrence: const MonthlyRecurrence(),
+      );
+
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 1, 30)), isFalse);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 1, 31)), isTrue);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 2, 27)), isFalse);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 2, 28)), isTrue);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 3, 30)), isFalse);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 3, 31)), isTrue);
+      expect(RecurrenceEngine.occursOn(monthly, date(2026, 4, 30)), isTrue);
+
+      final leapDayMonthly = routine(
+        id: 'leap-day',
+        title: 'Leap day routine',
+        startDate: date(2024, 2, 29),
+        targetTime: time(9, 0),
+        recurrence: const MonthlyRecurrence(),
+      );
+      expect(
+        RecurrenceEngine.occursOn(leapDayMonthly, date(2024, 3, 29)),
+        isTrue,
+      );
+      expect(
+        RecurrenceEngine.occursOn(leapDayMonthly, date(2025, 2, 28)),
+        isTrue,
+      );
+    });
+
     test('disabled routines do not produce occurrences', () {
       final disabledRoutine = routine(
         id: 'disabled',

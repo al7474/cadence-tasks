@@ -175,6 +175,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Routine name'), findsOneWidget);
     expect(find.text('Repeats'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+
+    await tester.tap(find.text('Monthly'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Repeats on day'), findsOneWidget);
+    expect(find.textContaining('last day'), findsOneWidget);
   });
 
   testWidgets('task editor saves an optional duration', (

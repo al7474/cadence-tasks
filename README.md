@@ -55,7 +55,9 @@ browser.
   as a proportional time block; durations cannot extend past midnight. On
   phones, select a day to see its schedule; on wider screens, view the full
   week. Add a task or recurring routine from a date or time slot to prefill it.
-- Routines support daily, selected-weekday, and custom-interval recurrence.
+- Routines support daily, selected-weekday, custom-interval, and monthly
+  recurrence. Monthly routines use their start date's day and fall back to the
+  last day in months that do not contain it.
 - Drift is the local source of truth on Android and Web, so agenda reads and
   writes work without a network connection.
 - Choose System, Light, or Dark in Settings. The selection is saved on the

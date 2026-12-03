@@ -45,3 +45,7 @@ final class IntervalRecurrence extends RecurrenceRule {
     return Success<IntervalRecurrence>(IntervalRecurrence._(intervalDays));
   }
 }
+
+final class MonthlyRecurrence extends RecurrenceRule {
+  const MonthlyRecurrence();
+}

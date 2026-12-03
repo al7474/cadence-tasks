@@ -301,8 +301,8 @@ class TodayTasksWidgetProvider : HomeWidgetProvider() {
         const val THEME_MODE_KEY = "today_tasks_theme_mode"
         const val SYSTEM_THEME_MODE = "system"
         const val DEFAULT_WIDGET_HEIGHT_DP = 240
-        const val FIXED_CONTENT_HEIGHT_DP = 114
-        const val TASK_ROW_HEIGHT_DP = 24
+        const val FIXED_CONTENT_HEIGHT_DP = 138
+        const val TASK_ROW_HEIGHT_DP = 26
         const val MAX_VISIBLE_TASKS = 6
     }
 }

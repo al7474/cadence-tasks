@@ -75,7 +75,8 @@ service cloud.firestore {
         && request.resource.data.recurrenceKind in [
           'daily',
           'weekdays',
-          'interval'
+          'interval',
+          'monthly'
         ]
         && request.resource.data.reminderEnabled is bool
         && request.resource.data.isEnabled is bool;
@@ -110,7 +111,8 @@ service cloud.firestore {
         && request.resource.data.recurrenceKind in [
           'daily',
           'weekdays',
-          'interval'
+          'interval',
+          'monthly'
         ]
         && request.resource.data.reminderEnabled is bool
         && request.resource.data.isEnabled is bool;

@@ -202,7 +202,9 @@ class _RoutineCard extends StatelessWidget {
           child: Icon(routine.isEnabled ? Icons.repeat : Icons.pause),
         ),
         title: Text(routine.title),
-        subtitle: Text('$time · ${_recurrenceDescription(routine.recurrence)}'),
+        subtitle: Text(
+          '$time · ${_recurrenceDescription(routine.recurrence, routine.startDate.day)}',
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -227,12 +229,16 @@ class _RoutineCard extends StatelessWidget {
     );
   }
 
-  static String _recurrenceDescription(RecurrenceRule recurrence) {
+  static String _recurrenceDescription(
+    RecurrenceRule recurrence,
+    int startDay,
+  ) {
     return switch (recurrence) {
       DailyRecurrence() => 'Every day',
       WeekdayRecurrence(:final weekdaysIso) => _weekdayDescription(weekdaysIso),
       IntervalRecurrence(:final intervalDays) =>
         'Every $intervalDays ${intervalDays == 1 ? 'day' : 'days'}',
+      MonthlyRecurrence() => 'Monthly on day $startDay',
     };
   }
 

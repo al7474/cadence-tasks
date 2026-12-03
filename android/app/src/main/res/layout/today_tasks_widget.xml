@@ -5,7 +5,10 @@
     android:layout_height="match_parent"
     android:background="@drawable/today_tasks_widget_background"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:paddingStart="12dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="20dp">
 
     <TextView
         android:id="@+id/today_tasks_widget_heading"
@@ -15,7 +18,7 @@
         android:maxLines="1"
         android:text="@string/today_widget_heading"
         android:textColor="@color/today_widget_primary_text"
-        android:textSize="16sp"
+        android:textSize="17sp"
         android:textStyle="bold" />
 
     <TextView
@@ -26,7 +29,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/today_widget_secondary_text"
-        android:textSize="12sp" />
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/today_tasks_widget_count"
@@ -36,7 +39,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/today_widget_accent"
-        android:textSize="12sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -124,7 +127,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:textColor="@color/today_widget_secondary_text"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
 
     <TextView
         android:id="@+id/today_tasks_widget_spacer"
@@ -144,6 +147,6 @@
         android:gravity="center"
         android:text="@string/today_widget_add_task"
         android:textColor="@color/today_widget_on_accent"
-        android:textSize="13sp"
+        android:textSize="14sp"
         android:textStyle="bold" />
 </LinearLayout>

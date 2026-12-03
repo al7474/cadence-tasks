@@ -5,6 +5,7 @@ import 'package:cadence_tasks/core/domain/task_status.dart';
 import 'package:cadence_tasks/data/local/drift/app_database.dart';
 import 'package:cadence_tasks/data/local/drift/drift_one_off_task_repository.dart';
 import 'package:cadence_tasks/data/local/drift/drift_routine_repository.dart';
+import 'package:cadence_tasks/features/routines/domain/recurrence_rule.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +84,29 @@ void main() {
       expect(valueOf(await otherUserRoutines.getAllRoutines()), isEmpty);
     });
 
+    test(
+      'persists monthly recurrence through local storage and sync payload',
+      () async {
+        final monthly = routine(
+          id: 'monthly-routine',
+          title: 'Monthly review',
+          startDate: date(2026, 1, 31),
+          targetTime: time(9, 0),
+          recurrence: const MonthlyRecurrence(),
+        );
+
+        await routines.save(monthly);
+
+        final saved = valueOf(await routines.getAllRoutines()).single;
+        final outbox = await database.select(database.syncOutboxEntries).get();
+        final payload =
+            jsonDecode(outbox.single.payload) as Map<String, dynamic>;
+        expect(saved.recurrence, isA<MonthlyRecurrence>());
+        expect(payload['recurrenceKind'], 'monthly');
+        expect(payload['intervalDays'], isNull);
+      },
+    );
+
     test('persists completion state and soft-deletes templates', () async {
       final occurrenceDate = date(2026, 11, 21);
       final item = routine(
@@ -157,7 +181,10 @@ void main() {
       expect(saved.single.durationMinutes, 90);
       expect(saved.single.reminderEnabled, isTrue);
       final outbox = await database.select(database.syncOutboxEntries).get();
-      expect(jsonDecode(outbox.single.payload), containsPair('durationMinutes', 90));
+      expect(
+        jsonDecode(outbox.single.payload),
+        containsPair('durationMinutes', 90),
+      );
 
       expect(await oneOffTasks.delete(task.id), isA<Success<Unit>>());
       expect(valueOf(await oneOffTasks.getScheduledFor(today)), isEmpty);

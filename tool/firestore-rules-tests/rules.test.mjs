@@ -115,6 +115,26 @@ test('users can create, update, and delete only their own task documents', async
       mutationId: 'routine-mutation-1',
     }),
   );
+  await assertSucceeds(
+    setDoc(doc(ownerFirestore, `users/${ownerId}/routineTemplates/monthly-1`), {
+      userId: ownerId,
+      id: 'monthly-1',
+      title: 'Monthly review',
+      notes: null,
+      startDate: '2026-01-31',
+      endDate: null,
+      targetTimeMinutes: 540,
+      durationMinutes: null,
+      recurrenceKind: 'monthly',
+      weekdaysMask: 0,
+      intervalDays: null,
+      reminderEnabled: false,
+      isEnabled: true,
+      updatedAtUtcMillis: 100,
+      deletedAtUtcMillis: null,
+      mutationId: 'monthly-mutation-1',
+    }),
+  );
   await assertFails(deleteDoc(otherRoutineReference));
   await assertSucceeds(deleteDoc(routineReference));
 

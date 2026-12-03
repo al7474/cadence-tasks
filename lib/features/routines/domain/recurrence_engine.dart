@@ -17,6 +17,9 @@ abstract final class RecurrenceEngine {
       ),
       IntervalRecurrence(:final intervalDays) =>
         date.daysSince(routine.startDate) % intervalDays == 0,
+      MonthlyRecurrence() =>
+        date.day ==
+            _daysInMonth(date.year, date.month).clamp(1, routine.startDate.day),
     };
   }
 
@@ -36,5 +39,9 @@ abstract final class RecurrenceEngine {
       }
       date = date.addDays(1);
     }
+  }
+
+  static int _daysInMonth(int year, int month) {
+    return DateTime.utc(year, month + 1, 0).day;
   }
 }

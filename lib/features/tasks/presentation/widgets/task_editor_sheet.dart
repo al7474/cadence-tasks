@@ -268,6 +268,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         value: _RecurrenceMode.interval,
                         label: Text('Interval'),
                       ),
+                      ButtonSegment(
+                        value: _RecurrenceMode.monthly,
+                        label: Text('Monthly'),
+                      ),
                     ],
                     selected: {_recurrenceMode},
                     onSelectionChanged: (selection) {
@@ -297,6 +301,15 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                           },
                         );
                       }),
+                    ),
+                  ],
+                  if (_recurrenceMode == _RecurrenceMode.monthly) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Repeats on day ${_routineStartDate.day} of each month. '
+                      'If a month is shorter, it repeats on that month\'s '
+                      'last day.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                   if (_recurrenceMode == _RecurrenceMode.interval) ...[
@@ -728,6 +741,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _RecurrenceMode.interval => _toRecurrenceRule(
         IntervalRecurrence.create(int.tryParse(_intervalController.text) ?? 0),
       ),
+      _RecurrenceMode.monthly => const Success<RecurrenceRule>(
+        MonthlyRecurrence(),
+      ),
     };
   }
 
@@ -785,6 +801,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     return switch (recurrence) {
       WeekdayRecurrence() => _RecurrenceMode.weekdays,
       IntervalRecurrence() => _RecurrenceMode.interval,
+      MonthlyRecurrence() => _RecurrenceMode.monthly,
       _ => _RecurrenceMode.daily,
     };
   }
@@ -833,4 +850,4 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
 
 enum _TaskType { oneTime, routine }
 
-enum _RecurrenceMode { daily, weekdays, interval }
+enum _RecurrenceMode { daily, weekdays, interval, monthly }

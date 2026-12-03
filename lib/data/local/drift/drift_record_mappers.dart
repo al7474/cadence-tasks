@@ -327,6 +327,7 @@ abstract final class DriftRecordMappers {
         kind: 'interval',
         intervalDays: intervalDays,
       ),
+      MonthlyRecurrence() => const _EncodedRecurrence(kind: 'monthly'),
     };
   }
 
@@ -352,6 +353,7 @@ abstract final class DriftRecordMappers {
               )),
         ),
       ),
+      'monthly' => const MonthlyRecurrence(),
       _ => throw FormatException('Unknown recurrence kind: $kind.'),
     };
   }
