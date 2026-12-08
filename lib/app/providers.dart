@@ -16,7 +16,6 @@ import 'package:cadence_tasks/data/remote/firebase/firebase_sync_coordinator.dar
 import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/domain/repositories/daily_agenda_repository.dart';
 import 'package:cadence_tasks/features/agenda/domain/use_cases/get_daily_agenda.dart';
-import 'package:cadence_tasks/features/agenda/domain/use_cases/mark_missed_agenda_items.dart';
 import 'package:cadence_tasks/features/agenda/presentation/controllers/agenda_actions_controller.dart';
 import 'package:cadence_tasks/features/authentication/domain/auth_user.dart';
 import 'package:cadence_tasks/features/authentication/domain/authentication_repository.dart';
@@ -43,6 +42,47 @@ import 'package:shared_preferences/shared_preferences.dart';
 const themeModePreferenceKey = 'app_theme_mode';
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
+
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// The current local time truncated to the minute. It advances on each minute
+/// boundary so screens that depend on "now" or "today" stay current.
+final currentMinuteProvider = NotifierProvider<CurrentMinuteNotifier, DateTime>(
+  CurrentMinuteNotifier.new,
+);
+
+final todayProvider = Provider<LocalDate>((ref) {
+  return LocalDate.fromDateTime(ref.watch(currentMinuteProvider));
+});
+
+final class CurrentMinuteNotifier extends Notifier<DateTime> {
+  Timer? _timer;
+
+  @override
+  DateTime build() {
+    ref.onDispose(() => _timer?.cancel());
+    return _scheduleFrom(ref.watch(clockProvider)());
+  }
+
+  /// Re-reads the clock, for example after the app resumes and the timer may
+  /// have been paused.
+  void refresh() {
+    final next = _scheduleFrom(ref.read(clockProvider)());
+    if (next != state) {
+      state = next;
+    }
+  }
+
+  DateTime _scheduleFrom(DateTime now) {
+    final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    _timer?.cancel();
+    _timer = Timer(
+      minute.add(const Duration(minutes: 1)).difference(now),
+      refresh,
+    );
+    return minute;
+  }
+}
 
 ThemeMode themeModeFromPreferences(SharedPreferences preferences) {
   final savedName = preferences.getString(themeModePreferenceKey);
@@ -138,17 +178,13 @@ final notificationSchedulerProvider = Provider<NotificationScheduler>((ref) {
 
 final reminderReconcilerProvider = Provider<ReminderReconciler>((ref) {
   return ReminderReconciler(
-    routines: ref.watch(routineRepositoryProvider),
     repository: ref.watch(dailyAgendaRepositoryProvider),
     scheduler: ref.watch(notificationSchedulerProvider),
+    clock: ref.watch(clockProvider),
   );
 });
 
 final notificationSetupErrorProvider = StateProvider<String?>((ref) => null);
-
-final missedTaskReconciliationErrorProvider = StateProvider<String?>(
-  (ref) => null,
-);
 
 final syncStatusProvider = StateProvider<String?>((ref) => null);
 
@@ -175,18 +211,28 @@ final agendaActionsControllerProvider = Provider<AgendaActionsController>((
   );
 });
 
-final markMissedAgendaItemsProvider = Provider<MarkMissedAgendaItems>((ref) {
-  return MarkMissedAgendaItems(
-    routines: ref.watch(routineRepositoryProvider),
-    oneOffTasks: ref.watch(oneOffTaskRepositoryProvider),
-  );
-});
+/// Re-runs [load] now and after every committed database change, so screens
+/// that watch the result stay current without manual invalidation.
+Stream<T> _reloadOnDatabaseChanges<T>(
+  AppDatabase database,
+  Future<T> Function() load,
+) async* {
+  yield await load();
+  await for (final _ in database.tableUpdates()) {
+    yield await load();
+  }
+}
 
-final dailyAgendaProvider = FutureProvider.family<DailyAgenda, LocalDate>((
+final dailyAgendaProvider = StreamProvider.family<DailyAgenda, LocalDate>((
   ref,
   date,
-) async {
-  final now = DateTime.now();
+) {
+  // Only today's agenda changes as the time advances; other dates only depend
+  // on which day is today.
+  final today = ref.watch(todayProvider);
+  final now = date == today
+      ? ref.watch(currentMinuteProvider)
+      : ref.read(currentMinuteProvider);
   final nowTimeResult = LocalTime.fromMinutesSinceMidnight(
     now.hour * 60 + now.minute,
   );
@@ -196,38 +242,36 @@ final dailyAgendaProvider = FutureProvider.family<DailyAgenda, LocalDate>((
       failure.message,
     ),
   };
-  final result = await GetDailyAgenda(
-    repository: ref.watch(dailyAgendaRepositoryProvider),
-  ).execute(date: date, nowDate: LocalDate.fromDateTime(now), nowTime: nowTime);
-
-  return switch (result) {
-    Success<DailyAgenda>(:final value) => value,
-    FailureResult<DailyAgenda>(:final failure) => throw StateError(
-      failure.message,
-    ),
-  };
+  final repository = ref.watch(dailyAgendaRepositoryProvider);
+  final database = ref.watch(appDatabaseProvider);
+  return _reloadOnDatabaseChanges(
+    database,
+    () async => (await GetDailyAgenda(
+      repository: repository,
+    ).execute(date: date, nowDate: today, nowTime: nowTime)).getOrThrow(),
+  );
 });
 
-final oneOffTasksProvider = FutureProvider<List<OneOffTask>>((ref) async {
-  final result = await ref.watch(oneOffTaskRepositoryProvider).getAllTasks();
-
-  return switch (result) {
-    Success<List<OneOffTask>>(:final value) => value,
-    FailureResult<List<OneOffTask>>(:final failure) => throw StateError(
-      failure.message,
-    ),
-  };
+final todayAgendaProvider = Provider<AsyncValue<DailyAgenda>>((ref) {
+  return ref.watch(dailyAgendaProvider(ref.watch(todayProvider)));
 });
 
-final routinesProvider = FutureProvider<List<RoutineTemplate>>((ref) async {
-  final result = await ref.watch(routineRepositoryProvider).getAllRoutines();
+final oneOffTasksProvider = StreamProvider<List<OneOffTask>>((ref) {
+  final repository = ref.watch(oneOffTaskRepositoryProvider);
+  final database = ref.watch(appDatabaseProvider);
+  return _reloadOnDatabaseChanges(
+    database,
+    () async => (await repository.getAllTasks()).getOrThrow(),
+  );
+});
 
-  return switch (result) {
-    Success<List<RoutineTemplate>>(:final value) => value,
-    FailureResult<List<RoutineTemplate>>(:final failure) => throw StateError(
-      failure.message,
-    ),
-  };
+final routinesProvider = StreamProvider<List<RoutineTemplate>>((ref) {
+  final repository = ref.watch(routineRepositoryProvider);
+  final database = ref.watch(appDatabaseProvider);
+  return _reloadOnDatabaseChanges(
+    database,
+    () async => (await repository.getAllRoutines()).getOrThrow(),
+  );
 });
 
 final calendarDisplaySettingsRepositoryProvider =

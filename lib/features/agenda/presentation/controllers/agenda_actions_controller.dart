@@ -47,6 +47,35 @@ final class AgendaActionsController {
     };
   }
 
+  /// Undoes [deleteOneOffTask] by saving the task again, using a snapshot
+  /// taken before deletion.
+  Future<Result<Unit>> restoreOneOffTask(OneOffTask task) async {
+    final saved = await _oneOffTasks.save(task);
+    if (saved case FailureResult<Unit>()) {
+      return saved;
+    }
+    if (task.status != TaskStatus.pending ||
+        !task.reminderEnabled ||
+        !_isUpcoming(task.scheduledDate, task.scheduledTime)) {
+      return const Success<Unit>(Unit.value);
+    }
+
+    return _notifications.scheduleReminder(
+      AgendaItem(
+        id: 'one-off:${task.id}',
+        sourceId: task.id,
+        sourceDate: task.scheduledDate,
+        title: task.title,
+        kind: AgendaItemKind.oneOff,
+        scheduledDate: task.scheduledDate,
+        scheduledTime: task.scheduledTime,
+        status: task.status,
+        reminderEnabled: task.reminderEnabled,
+        snoozedUntilUtc: task.snoozedUntilUtc,
+      ),
+    );
+  }
+
   Future<Result<Unit>> snooze(AgendaItem item, {int minutes = 10}) async {
     if (minutes < 1) {
       return const FailureResult<Unit>(
@@ -88,10 +117,12 @@ final class AgendaActionsController {
     };
   }
 
+  /// Moves an item to [date]. When [time] is null the item keeps its current
+  /// time, or its routine's target time.
   Future<Result<Unit>> reschedule(
     AgendaItem item, {
     required LocalDate date,
-    required LocalTime time,
+    LocalTime? time,
   }) {
     return switch (item.kind) {
       AgendaItemKind.routine => _saveRoutineOccurrence(
@@ -168,7 +199,11 @@ final class AgendaActionsController {
 
     final shouldSchedule =
         status == TaskStatus.pending &&
-        (item.reminderEnabled || state.snoozedUntilUtc != null);
+        (item.reminderEnabled || state.snoozedUntilUtc != null) &&
+        _isUpcoming(
+          state.rescheduledDate ?? item.scheduledDate,
+          state.rescheduledTime ?? item.scheduledTime,
+        );
     if (!shouldSchedule) {
       return _notifications.cancelReminder(item.id);
     }
@@ -244,7 +279,9 @@ final class AgendaActionsController {
       return saved;
     }
 
-    if (status != TaskStatus.pending || !updatedTask.reminderEnabled) {
+    if (status != TaskStatus.pending ||
+        !updatedTask.reminderEnabled ||
+        !_isUpcoming(updatedTask.scheduledDate, updatedTask.scheduledTime)) {
       return _notifications.cancelReminder(item.id);
     }
 
@@ -283,5 +320,18 @@ final class AgendaActionsController {
 
   static LocalTime? _timeIfMoved(AgendaItem item) {
     return item.scheduledDate == item.sourceDate ? null : item.scheduledTime;
+  }
+
+  bool _isUpcoming(LocalDate date, LocalTime? time) {
+    if (time == null) {
+      return false;
+    }
+    return DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    ).isAfter(_clock().toLocal());
   }
 }

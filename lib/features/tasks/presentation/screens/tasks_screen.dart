@@ -1,96 +1,164 @@
 import 'package:cadence_tasks/app/providers.dart';
+import 'package:cadence_tasks/app/undo_snack_bar.dart';
+import 'package:cadence_tasks/core/domain/local_date.dart';
 import 'package:cadence_tasks/core/domain/result.dart';
 import 'package:cadence_tasks/core/domain/task_status.dart';
 import 'package:cadence_tasks/features/agenda/domain/agenda_item.dart';
+import 'package:cadence_tasks/features/routines/domain/routine_template.dart';
+import 'package:cadence_tasks/features/routines/presentation/widgets/routine_card.dart';
 import 'package:cadence_tasks/features/tasks/domain/one_off_task.dart';
+import 'package:cadence_tasks/features/tasks/presentation/widgets/task_editor_sheet.dart';
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-class TasksScreen extends ConsumerWidget {
+enum _TaskFilter { all, open, done, routines }
+
+class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends ConsumerState<TasksScreen> {
+  _TaskFilter _filter = _TaskFilter.all;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
     final tasks = ref.watch(oneOffTasksProvider);
-    final reconciliationError = ref.watch(
-      missedTaskReconciliationErrorProvider,
-    );
+    final routines = ref.watch(routinesProvider);
+    final creatingRoutine = _filter == _TaskFilter.routines;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tasks')),
-      body: tasks.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => Center(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () =>
+            creatingRoutine ? openRoutineEditor(context) : _addTask(context),
+        icon: const Icon(Icons.add),
+        label: Text(creatingRoutine ? 'New routine' : 'New task'),
+      ),
+      body: _body(context, tasks, routines),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AsyncValue<List<OneOffTask>> tasks,
+    AsyncValue<List<RoutineTemplate>> routines,
+  ) {
+    final oneOff = tasks.valueOrNull;
+    final routineItems = routines.valueOrNull;
+    if (oneOff == null || routineItems == null) {
+      if (tasks.hasError || routines.hasError) {
+        return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Tasks could not be loaded: $error'),
+              Text(
+                'Tasks could not be loaded: ${tasks.error ?? routines.error}',
+              ),
               TextButton(
-                onPressed: () => ref.invalidate(oneOffTasksProvider),
+                onPressed: () {
+                  ref.invalidate(oneOffTasksProvider);
+                  ref.invalidate(routinesProvider);
+                },
                 child: const Text('Retry'),
               ),
             ],
           ),
-        ),
-        data: (items) => _buildTasks(context, ref, items, reconciliationError),
-      ),
-    );
+        );
+      }
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return _buildItems(context, oneOff, routineItems);
   }
 
-  Widget _buildTasks(
+  List<OneOffTask> _visibleTasks(List<OneOffTask> tasks) {
+    final query = _query.trim().toLowerCase();
+    return tasks
+        .where((task) {
+          final matchesFilter = switch (_filter) {
+            _TaskFilter.all => true,
+            _TaskFilter.open =>
+              task.status == TaskStatus.pending ||
+                  task.status == TaskStatus.missed,
+            _TaskFilter.done => task.status == TaskStatus.completed,
+            _TaskFilter.routines => false,
+          };
+          return matchesFilter &&
+              (query.isEmpty || task.title.toLowerCase().contains(query));
+        })
+        .toList(growable: false);
+  }
+
+  Widget _buildItems(
     BuildContext context,
-    WidgetRef ref,
     List<OneOffTask> tasks,
-    String? reconciliationError,
+    List<RoutineTemplate> routines,
   ) {
-    if (tasks.isEmpty && reconciliationError == null) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('No one-time tasks yet. Add one from Today.'),
-        ),
-      );
-    }
+    final visibleTasks = _visibleTasks(tasks);
+    final visibleRoutines = _visibleRoutines(routines);
+    final visibleCount = visibleTasks.length + visibleRoutines.length;
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(oneOffTasksProvider);
+        ref.invalidate(routinesProvider);
         await ref.read(oneOffTasksProvider.future);
       },
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (reconciliationError != null)
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'Automatic task updates failed: $reconciliationError',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ),
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search tasks',
+              border: OutlineInputBorder(),
             ),
-          if (tasks.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('No one-time tasks yet. Add one from Today.'),
+            onChanged: (value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final filter in _TaskFilter.values)
+                ChoiceChip(
+                  label: Text(_filterLabel(filter)),
+                  selected: _filter == filter,
+                  onSelected: (_) => setState(() => _filter = filter),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (visibleCount == 0)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                tasks.isEmpty && routines.isEmpty
+                    ? 'Nothing here yet. Add a task or a routine.'
+                    : 'No items match these filters.',
+              ),
             )
           else ...[
             Text(
-              '${tasks.length} ${tasks.length == 1 ? 'task' : 'tasks'}',
+              '$visibleCount ${visibleCount == 1 ? 'item' : 'items'}',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
-            for (final task in tasks)
-              _TaskCard(
-                task: task,
-                onDelete: () => _deleteTask(context, ref, task),
+            for (final task in visibleTasks)
+              _TaskCard(task: task, onDelete: () => _deleteTask(task)),
+            for (final routine in visibleRoutines)
+              RoutineCard(
+                routine: routine,
+                onTap: () => openRoutineEditor(context, routine: routine),
+                onToggle: (enabled) =>
+                    setRoutineEnabled(context, ref, routine, enabled),
+                onDelete: () => deleteRoutine(context, ref, routine),
               ),
           ],
         ],
@@ -98,35 +166,40 @@ class TasksScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _deleteTask(
-    BuildContext context,
-    WidgetRef ref,
-    OneOffTask task,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete task?'),
-        content: Text(
-          'Delete "${task.title}"? This removes it from your Tasks list '
-          'and syncs the deletion.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) {
-      return;
+  List<RoutineTemplate> _visibleRoutines(List<RoutineTemplate> routines) {
+    // Routines have no open or done state, so the status filters hide them.
+    if (_filter == _TaskFilter.open || _filter == _TaskFilter.done) {
+      return const [];
     }
+    final query = _query.trim().toLowerCase();
+    return routines
+        .where(
+          (routine) =>
+              query.isEmpty || routine.title.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+  }
 
+  Future<void> _addTask(BuildContext context) async {
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) =>
+          TaskEditorSheet(initialDate: LocalDate.fromDateTime(DateTime.now())),
+    );
+  }
+
+  static String _filterLabel(_TaskFilter filter) {
+    return switch (filter) {
+      _TaskFilter.all => 'All',
+      _TaskFilter.open => 'Open',
+      _TaskFilter.done => 'Done',
+      _TaskFilter.routines => 'Routines',
+    };
+  }
+
+  Future<void> _deleteTask(OneOffTask task) async {
     final result = await ref
         .read(agendaActionsControllerProvider)
         .deleteOneOffTask(
@@ -145,21 +218,35 @@ class TasksScreen extends ConsumerWidget {
             snoozedUntilUtc: task.snoozedUntilUtc,
           ),
         );
-    if (!context.mounted) {
+    if (!mounted) {
       return;
     }
 
-    ref.invalidate(oneOffTasksProvider);
-    ref.invalidate(dailyAgendaProvider);
     switch (result) {
       case Success<Unit>():
-        ScaffoldMessenger.of(
+        showUndoSnackBar(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Task deleted.')));
+          message: 'Task deleted.',
+          onUndo: () => _restoreTask(task),
+        );
       case FailureResult<Unit>(:final failure):
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(failure.message)));
+    }
+  }
+
+  Future<void> _restoreTask(OneOffTask task) async {
+    final result = await ref
+        .read(agendaActionsControllerProvider)
+        .restoreOneOffTask(task);
+    if (!mounted) {
+      return;
+    }
+    if (result case FailureResult<Unit>(:final failure)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(failure.message)));
     }
   }
 }

@@ -1,6 +1,7 @@
 import 'package:cadence_tasks/core/domain/failure.dart';
 import 'package:cadence_tasks/core/domain/local_date.dart';
 import 'package:cadence_tasks/core/domain/result.dart';
+import 'package:cadence_tasks/core/domain/task_status.dart';
 import 'package:cadence_tasks/data/local/drift/app_database.dart';
 import 'package:cadence_tasks/data/local/drift/drift_record_mappers.dart';
 import 'package:cadence_tasks/data/local/drift/outbox_writer.dart';
@@ -126,6 +127,32 @@ final class DriftOneOffTaskRepository implements OneOffTaskRepository {
                     task.deletedAtUtcMillis.isNull(),
               )
               ..orderBy([
+                (task) => OrderingTerm.asc(task.scheduledTimeMinutes),
+                (task) => OrderingTerm.asc(task.title),
+              ]))
+            .get();
+
+    return Success<List<OneOffTask>>(
+      rows.map(DriftRecordMappers.oneOffTaskFromRow).toList(growable: false),
+    );
+  }
+
+  @override
+  Future<Result<List<OneOffTask>>> getUnresolvedBefore(LocalDate date) async {
+    final rows =
+        await (_database.select(_database.oneOffTasks)
+              ..where(
+                (task) =>
+                    task.userId.equals(userId) &
+                    task.scheduledDate.isSmallerThanValue(date.iso8601) &
+                    task.status.isIn([
+                      TaskStatus.pending.name,
+                      TaskStatus.missed.name,
+                    ]) &
+                    task.deletedAtUtcMillis.isNull(),
+              )
+              ..orderBy([
+                (task) => OrderingTerm.asc(task.scheduledDate),
                 (task) => OrderingTerm.asc(task.scheduledTimeMinutes),
                 (task) => OrderingTerm.asc(task.title),
               ]))

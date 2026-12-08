@@ -57,7 +57,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     for (var index = 0; index < dates.length; index++) {
       final date = dates[index];
       final agendaState = agendaStates[index];
-      final agenda = agendaState.asData?.value;
+      final agenda = agendaState.valueOrNull;
       if (agenda != null) {
         schedules.add(_DaySchedule(date: date, agenda: agenda));
         continue;
@@ -331,16 +331,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   Future<void> _openEditor({required LocalDate date, LocalTime? time}) async {
-    final saved = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => TaskEditorSheet(initialDate: date, initialTime: time),
     );
-    if (saved == true && mounted) {
-      ref.invalidate(dailyAgendaProvider);
-      ref.invalidate(routinesProvider);
-    }
   }
 
   Future<void> _editItem(AgendaItem item) async {
@@ -395,16 +391,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (!mounted) {
       return;
     }
-    final saved = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => editor,
     );
-    if (saved == true && mounted) {
-      ref.invalidate(dailyAgendaProvider);
-      ref.invalidate(routinesProvider);
-    }
   }
 
   Future<void> _openItemActions(AgendaItem item) async {
@@ -514,7 +506,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     switch (await result) {
       case Success<Unit>():
-        ref.invalidate(dailyAgendaProvider);
+        break;
       case FailureResult<Unit>(:final failure):
         if (mounted) {
           ScaffoldMessenger.of(

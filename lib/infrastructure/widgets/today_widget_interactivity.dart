@@ -93,7 +93,11 @@ Future<void> todayWidgetInteractivityCallback(Uri? data) async {
 }
 
 AgendaItem? _findPendingItem(DailyAgenda agenda, String itemId) {
-  for (final item in [...agenda.overdue, ...agenda.upcoming]) {
+  for (final item in [
+    ...agenda.carriedOver,
+    ...agenda.overdue,
+    ...agenda.upcoming,
+  ]) {
     if (item.id == itemId && item.status == TaskStatus.pending) {
       return item;
     }

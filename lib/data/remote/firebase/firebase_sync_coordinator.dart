@@ -206,10 +206,20 @@ final class FirebaseSyncCoordinator implements SyncCoordinator {
     return controller.stream;
   }
 
-  Stream<Result<SyncSummary>> _watchCollection(String collectionName) {
-    return _collection(
-      collectionName,
-    ).snapshots(includeMetadataChanges: true).asyncMap((snapshot) async {
+  Stream<Result<SyncSummary>> _watchCollection(String collectionName) async* {
+    // Only records newer than the last pulled cursor are listened to. The
+    // cursor is inclusive so records sharing its timestamp are not skipped;
+    // applying an already-known record is a no-op because versions are compared.
+    final cursor = await _local.cursorFor(_userId, collectionName);
+    var query = _collection(collectionName).orderBy('updatedAtUtcMillis');
+    if (cursor != null) {
+      query = query.where(
+        'updatedAtUtcMillis',
+        isGreaterThanOrEqualTo: cursor.updatedAtUtc.millisecondsSinceEpoch,
+      );
+    }
+
+    yield* query.snapshots().asyncMap((snapshot) async {
       try {
         return Success<SyncSummary>(
           await _applyRemoteChanges(collectionName, snapshot),

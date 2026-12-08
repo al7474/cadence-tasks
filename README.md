@@ -39,11 +39,21 @@ browser.
 
 - Today agenda combines recurring routine occurrences and one-off tasks, with
   complete, skip, snooze, reschedule, edit, and delete actions where applicable.
-- Tasks lists all one-time tasks, including past and completed items, and lets
-  you delete them regardless of status. Routines remain separate. Scheduled
-  pending tasks are marked Not completed 30 minutes after their scheduled start
-  unless completed first; task duration is visual only for this rule.
-- Today, Calendar, and Routines use the same editor for task details, schedule,
+  It follows the current day while the app stays open, including past midnight.
+- Today also lists open work under "From earlier days", where you can complete,
+  skip, or move it to today. One-time tasks stay there until resolved. A routine
+  shows only its latest missed occurrence, and only until its next occurrence
+  arrives, so daily routines never pile up. Swipe left on a pending item to
+  complete it, or right to skip it. Complete, skip, and delete show an Undo
+  action instead of asking for confirmation.
+- Today follows live data: changes from any screen, sync, or the widget appear
+  without manual refresh.
+- Tasks is the single place for one-time tasks and routines. Its filters are
+  All, Open, Done, and Routines; Routines shows only routines, and Open and Done
+  show only one-time tasks. There is no separate Routines tab. Deleting a task
+  is immediate and can be undone. Pending tasks are not changed automatically;
+  they stay pending until you complete, skip, snooze, or delete them.
+- Today, Calendar, and Tasks use the same editor for task details, schedule,
   duration, recurrence, and task type. Converting a one-time task to a routine
   carries its status to the first occurrence; converting a routine to a task
   stops the series, keeps its history, and carries over the selected occurrence
@@ -62,10 +72,10 @@ browser.
   writes work without a network connection.
 - Choose System, Light, or Dark in Settings. The selection is saved on the
   current device or browser; System follows the device appearance automatically.
-- Android includes a home-screen widget with the next pending tasks for today.
-  Its initial size spans four launcher columns by three rows, and it adapts the
-  number of visible tasks up to six to the space available. It can complete tasks from
-  the widget and opens the shared task editor to choose a one-time task or
+- Android includes a home-screen widget with all pending tasks for today, plus
+  open work from earlier days, in a scrollable list. Its initial size spans four launcher columns by three rows;
+  scroll inside the widget to reach the rest of the tasks. It can complete tasks
+  from the widget and opens the shared task editor to choose a one-time task or
   routine with an optional date and time. The Add task button stays near the
   bottom of the widget. Its light, dark, or system appearance follows the app's
   Settings selection. It reads locally saved data and refreshes when the app
@@ -88,11 +98,14 @@ the app is closed or suspended, and Android background execution can be
 deferred by the OS.
 
 Android notification alarms are scheduled locally and are independent of cloud
-sync. The app reconciles pending reminders on startup and resume and handles
-device reboot. Android also checks for overdue tasks in a best-effort
+sync. To stay well below Android's limit on pending alarms, reminders are
+scheduled only for the next three days (at most 200 at a time), and each
+reconciliation changes only the reminders that differ. The app reconciles
+reminders on startup, resume, and day change, and handles device reboot.
+Android also refreshes reminders and the home-screen widget in a best-effort
 15-minute WorkManager job that can run offline; the OS may delay background
-execution. Web checks overdue tasks when the app is opened or resumed and does
-not schedule local notifications.
+execution, and that job does not prompt for permissions. Web does not schedule
+local notifications.
 
 ## Architecture
 

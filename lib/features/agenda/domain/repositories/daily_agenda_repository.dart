@@ -12,4 +12,8 @@ abstract interface class DailyAgendaRepository {
   );
 
   Future<Result<List<OneOffTask>>> getOneOffTasksFor(LocalDate date);
+
+  Future<Result<List<OneOffTask>>> getUnresolvedOneOffTasksBefore(
+    LocalDate date,
+  );
 }

@@ -42,85 +42,6 @@
         android:textSize="13sp"
         android:textStyle="bold" />
 
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_1"
-        style="@style/TodayTasksWidgetTaskRow"
-        android:layout_marginTop="2dp">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_1"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_1"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_2"
-        style="@style/TodayTasksWidgetTaskRow">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_2"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_2"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_3"
-        style="@style/TodayTasksWidgetTaskRow">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_3"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_3"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_4"
-        style="@style/TodayTasksWidgetTaskRow">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_4"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_4"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_5"
-        style="@style/TodayTasksWidgetTaskRow">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_5"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_5"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/today_tasks_widget_row_6"
-        style="@style/TodayTasksWidgetTaskRow">
-
-        <TextView
-            android:id="@+id/today_tasks_widget_task_6"
-            style="@style/TodayTasksWidgetTask" />
-
-        <TextView
-            android:id="@+id/today_tasks_widget_complete_6"
-            style="@style/TodayTasksWidgetComplete" />
-    </LinearLayout>
-
     <TextView
         android:id="@+id/today_tasks_widget_empty"
         android:layout_width="match_parent"
@@ -129,13 +50,15 @@
         android:textColor="@color/today_widget_secondary_text"
         android:textSize="14sp" />
 
-    <TextView
-        android:id="@+id/today_tasks_widget_spacer"
+    <ListView
+        android:id="@+id/today_tasks_widget_list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="2dp"
         android:layout_weight="1"
-        android:importantForAccessibility="no"
-        android:text="" />
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:overScrollMode="ifContentScrolls" />
 
     <TextView
         android:id="@+id/today_tasks_widget_add_task"

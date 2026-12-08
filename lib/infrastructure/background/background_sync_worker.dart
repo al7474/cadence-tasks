@@ -9,9 +9,10 @@ import 'package:cadence_tasks/data/local/drift/drift_sync_repository.dart';
 import 'package:cadence_tasks/data/remote/firebase/firebase_sync_coordinator.dart';
 import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/domain/use_cases/get_daily_agenda.dart';
-import 'package:cadence_tasks/features/agenda/domain/use_cases/mark_missed_agenda_items.dart';
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
 import 'package:cadence_tasks/infrastructure/firebase/firebase_bootstrap.dart';
+import 'package:cadence_tasks/infrastructure/notifications/local_notification_scheduler.dart';
+import 'package:cadence_tasks/infrastructure/notifications/reminder_reconciler.dart';
 import 'package:cadence_tasks/infrastructure/widgets/today_widget_updater.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
@@ -21,8 +22,9 @@ import 'package:workmanager/workmanager.dart';
 
 const cloudSyncTaskName = 'cadenceCloudSync';
 const cloudSyncUniqueName = 'cadence-cloud-sync';
-const missedAgendaTaskName = 'cadenceMissedAgendaReconciliation';
-const missedAgendaUniqueName = 'cadence-missed-agenda-reconciliation';
+const agendaRefreshTaskName = 'cadenceAgendaRefresh';
+const agendaRefreshUniqueName = 'cadence-agenda-refresh';
+const legacyMissedAgendaUniqueName = 'cadence-missed-agenda-reconciliation';
 
 Future<void> scheduleBackgroundCloudSync(
   FirebaseBootstrapState firebaseState,
@@ -32,9 +34,10 @@ Future<void> scheduleBackgroundCloudSync(
   }
 
   await Workmanager().initialize(cadenceBackgroundDispatcher);
+  await Workmanager().cancelByUniqueName(legacyMissedAgendaUniqueName);
   await Workmanager().registerPeriodicTask(
-    missedAgendaUniqueName,
-    missedAgendaTaskName,
+    agendaRefreshUniqueName,
+    agendaRefreshTaskName,
     frequency: const Duration(minutes: 15),
     constraints: Constraints(),
     existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
@@ -57,8 +60,8 @@ Future<void> scheduleBackgroundCloudSync(
 @pragma('vm:entry-point')
 void cadenceBackgroundDispatcher() {
   Workmanager().executeTask((taskName, inputData) async {
-    if (taskName == missedAgendaTaskName) {
-      return _reconcileMissedAgendaItemsInBackground();
+    if (taskName == agendaRefreshTaskName) {
+      return _refreshAgendaInBackground();
     }
     if (taskName != cloudSyncTaskName) {
       return true;
@@ -93,7 +96,7 @@ void cadenceBackgroundDispatcher() {
   });
 }
 
-Future<bool> _reconcileMissedAgendaItemsInBackground() async {
+Future<bool> _refreshAgendaInBackground() async {
   WidgetsFlutterBinding.ensureInitialized();
   final firebaseState = await initializeFirebase();
   var userId = DriftSyncRepository.guestUserId;
@@ -114,12 +117,19 @@ Future<bool> _reconcileMissedAgendaItemsInBackground() async {
       database,
       userId: userId,
     );
-    final result = await MarkMissedAgendaItems(
+    final agendaRepository = DriftDailyAgendaRepository(
       routines: routineRepository,
       oneOffTasks: oneOffTaskRepository,
-    ).execute();
-    if (result is! Success<Unit>) {
-      return false;
+    );
+
+    // Background work cannot show permission prompts, and a missing permission
+    // should not make the periodic task retry.
+    final reminderResult = await ReminderReconciler(
+      repository: agendaRepository,
+      scheduler: LocalNotificationScheduler(),
+    ).reconcile(promptForPermissions: false);
+    if (reminderResult case FailureResult<Unit>(:final failure)) {
+      debugPrint('Background reminder update skipped: ${failure.message}');
     }
 
     final now = DateTime.now();
@@ -131,13 +141,8 @@ Future<bool> _reconcileMissedAgendaItemsInBackground() async {
       case Success<LocalTime>(:final value):
         nowTime = value;
     }
-    final agendaResult =
-        await GetDailyAgenda(
-          repository: DriftDailyAgendaRepository(
-            routines: routineRepository,
-            oneOffTasks: oneOffTaskRepository,
-          ),
-        ).execute(
+    final agendaResult = await GetDailyAgenda(repository: agendaRepository)
+        .execute(
           date: LocalDate.fromDateTime(now),
           nowDate: LocalDate.fromDateTime(now),
           nowTime: nowTime,

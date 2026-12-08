@@ -189,5 +189,41 @@ void main() {
       expect(await oneOffTasks.delete(task.id), isA<Success<Unit>>());
       expect(valueOf(await oneOffTasks.getScheduledFor(today)), isEmpty);
     });
+
+    test('lists open tasks from earlier days only', () async {
+      final today = date(2026, 11, 21);
+      for (final task in [
+        oneOffTask(
+          id: 'pending',
+          title: 'Pending',
+          scheduledDate: date(2026, 11, 20),
+        ),
+        oneOffTask(
+          id: 'missed',
+          title: 'Missed',
+          scheduledDate: date(2026, 10, 2),
+          status: TaskStatus.missed,
+        ),
+        oneOffTask(
+          id: 'completed',
+          title: 'Completed',
+          scheduledDate: date(2026, 11, 19),
+          status: TaskStatus.completed,
+          completedAtUtc: DateTime.utc(2026, 11, 19),
+        ),
+        oneOffTask(id: 'today', title: 'Today', scheduledDate: today),
+        oneOffTask(
+          id: 'deleted',
+          title: 'Deleted',
+          scheduledDate: date(2026, 11, 18),
+        ),
+      ]) {
+        await oneOffTasks.save(task);
+      }
+      await oneOffTasks.delete('deleted');
+
+      final earlier = valueOf(await oneOffTasks.getUnresolvedBefore(today));
+      expect(earlier.map((task) => task.id), ['missed', 'pending']);
+    });
   });
 }

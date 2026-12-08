@@ -58,7 +58,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [oneOffTaskRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(database),
+          oneOffTaskRepositoryProvider.overrideWithValue(repository),
+        ],
         child: const MaterialApp(home: TasksScreen()),
       ),
     );
@@ -117,13 +120,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
     }
 
     expect(find.text('Pending errand'), findsNothing);
     expect(find.text('Completed errand'), findsNothing);
     expect(valueOf(await repository.getAllTasks()), isEmpty);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Completed errand'), findsOneWidget);
+    expect(valueOf(await repository.getAllTasks()).map((task) => task.id), [
+      'completed-delete',
+    ]);
   });
 }
 
@@ -157,6 +166,14 @@ final class _FakeNotificationScheduler implements NotificationScheduler {
 
   @override
   Future<Result<Unit>> cancelAllReminders() async {
+    return const Success<Unit>(Unit.value);
+  }
+
+  @override
+  Future<Result<Unit>> syncReminders(
+    List<AgendaItem> items, {
+    bool promptForPermissions = true,
+  }) async {
     return const Success<Unit>(Unit.value);
   }
 }

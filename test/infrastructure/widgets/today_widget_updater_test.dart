@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/domain_test_factories.dart';
 
 void main() {
-  test('snapshot shows the next six pending items in schedule order', () {
+  test('snapshot includes every pending item in schedule order', () {
     final today = date(2026, 11, 28);
     final agenda = DailyAgenda(
       overdue: [
@@ -47,7 +47,6 @@ void main() {
 
     expect(snapshot['date'], '2026-11-28');
     expect(snapshot['pendingCount'], 7);
-    expect(snapshot['remainingCount'], 1);
     expect(tasks.map((task) => task['title']), [
       'Morning routine',
       'Lunch',
@@ -55,6 +54,7 @@ void main() {
       'Evening walk',
       'Review notes',
       'Prepare bag',
+      'Any time task',
     ]);
     expect(tasks.first['id'], 'morning');
     expect(tasks.first['timeLabel'], '8:00 AM');
@@ -79,6 +79,25 @@ void main() {
     final tasks = snapshot['tasks']! as List<Map<String, String>>;
     expect(tasks.first['title'], 'Timed task');
     expect(tasks.last['timeLabel'], 'Any time');
+  });
+  test('snapshot lists earlier pending items first with their date', () {
+    final today = date(2026, 11, 28);
+    final snapshot = buildTodayWidgetSnapshot(
+      today,
+      DailyAgenda(
+        overdue: const [],
+        upcoming: [_item(id: 'today', title: 'Today', date: today, hour: 9)],
+        completed: const [],
+        carriedOver: [
+          _item(id: 'earlier', title: 'Earlier', date: date(2026, 11, 25)),
+        ],
+      ),
+    );
+
+    final tasks = snapshot['tasks']! as List<Map<String, String>>;
+    expect(snapshot['pendingCount'], 2);
+    expect(tasks.map((task) => task['title']), ['Earlier', 'Today']);
+    expect(tasks.first['timeLabel'], 'Nov 25');
   });
 }
 

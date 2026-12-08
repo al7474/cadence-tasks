@@ -9,5 +9,9 @@ abstract interface class OneOffTaskRepository {
 
   Future<Result<List<OneOffTask>>> getScheduledFor(LocalDate date);
 
+  /// Returns tasks scheduled before [date] that are still open (pending, or
+  /// missed under the retired automatic marking).
+  Future<Result<List<OneOffTask>>> getUnresolvedBefore(LocalDate date);
+
   Future<Result<List<OneOffTask>>> getAllTasks();
 }

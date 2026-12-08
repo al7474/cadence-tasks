@@ -22,4 +22,12 @@ abstract interface class NotificationScheduler {
   Future<Result<Unit>> cancelRoutineReminders(String routineId);
 
   Future<Result<Unit>> cancelAllReminders();
+
+  /// Makes the scheduled reminders match [items] exactly, scheduling or
+  /// cancelling only the reminders that changed. When [promptForPermissions]
+  /// is false, missing permissions fail without showing a system prompt.
+  Future<Result<Unit>> syncReminders(
+    List<AgendaItem> items, {
+    bool promptForPermissions = true,
+  });
 }

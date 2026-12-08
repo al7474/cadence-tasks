@@ -272,6 +272,118 @@ final class LocalNotificationScheduler implements NotificationScheduler {
     }
   }
 
+  @override
+  Future<Result<Unit>> syncReminders(
+    List<AgendaItem> items, {
+    bool promptForPermissions = true,
+  }) async {
+    if (kIsWeb) {
+      return const Success<Unit>(Unit.value);
+    }
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return items.isEmpty
+          ? const Success<Unit>(Unit.value)
+          : const FailureResult<Unit>(
+              UnavailableFailure(
+                'Scheduled reminders are only available on Android.',
+              ),
+            );
+    }
+
+    final initialization = await _ensureInitialized();
+    if (initialization case FailureResult<Unit>()) {
+      return initialization;
+    }
+
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      final plan = planReminderSync(
+        pending: [for (final request in pending) (request.id, request.payload)],
+        items: items,
+      );
+      for (final id in plan.cancelIds) {
+        await _plugin.cancel(id: id);
+      }
+      if (plan.schedule.isEmpty) {
+        return const Success<Unit>(Unit.value);
+      }
+
+      final permissions = promptForPermissions
+          ? await requestPermissions()
+          : await _checkPermissions();
+      if (permissions case FailureResult<Unit>()) {
+        return permissions;
+      }
+      for (final item in plan.schedule) {
+        final scheduled = await _scheduleInitialized(item);
+        if (scheduled case FailureResult<Unit>()) {
+          return scheduled;
+        }
+      }
+      return const Success<Unit>(Unit.value);
+    } on MissingPluginException catch (error) {
+      return FailureResult<Unit>(
+        UnavailableFailure(
+          'The notification plugin is unavailable: ${error.message ?? 'no platform handler'}',
+        ),
+      );
+    } on PlatformException catch (error) {
+      return FailureResult<Unit>(
+        UnavailableFailure(
+          error.message ?? 'Scheduled reminders could not be updated.',
+        ),
+      );
+    }
+  }
+
+  /// Compares pending notifications, as `(id, payload)` pairs, with the
+  /// reminders that should exist. Unchanged reminders are left untouched.
+  @visibleForTesting
+  static ({List<int> cancelIds, List<AgendaItem> schedule}) planReminderSync({
+    required List<(int, String?)> pending,
+    required List<AgendaItem> items,
+  }) {
+    final desired = <int, AgendaItem>{
+      for (final item in items) _notificationIdFor(item.id): item,
+    };
+    final cancelIds = <int>[];
+    for (final (id, payload) in pending) {
+      final item = desired[id];
+      if (item == null) {
+        cancelIds.add(id);
+      } else if (payload == _encodePayload(item)) {
+        desired.remove(id);
+      }
+    }
+    return (cancelIds: cancelIds, schedule: desired.values.toList());
+  }
+
+  @visibleForTesting
+  static ({int id, String payload}) pendingRequestFor(AgendaItem item) {
+    return (id: _notificationIdFor(item.id), payload: _encodePayload(item));
+  }
+
+  Future<Result<Unit>> _checkPermissions() async {
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) {
+      return const FailureResult<Unit>(
+        UnavailableFailure('The Android notification service is unavailable.'),
+      );
+    }
+
+    final notificationsEnabled = await android.areNotificationsEnabled();
+    final canScheduleExact = await android.canScheduleExactNotifications();
+    if (notificationsEnabled != true || canScheduleExact != true) {
+      return const FailureResult<Unit>(
+        UnavailableFailure('Reminder permissions have not been granted.'),
+      );
+    }
+    return const Success<Unit>(Unit.value);
+  }
+
   Future<Result<Unit>> _scheduleInitialized(AgendaItem item) async {
     final scheduledTime = item.scheduledTime;
     if (scheduledTime == null) {

@@ -53,15 +53,51 @@ final class GetDailyAgenda {
         return FailureResult<DailyAgenda>(failure);
     }
 
-    return Success<DailyAgenda>(
-      _builder.build(
-        forDate: date,
-        nowDate: nowDate,
-        nowTime: nowTime,
-        routines: routines,
-        occurrenceStates: states,
-        oneOffTasks: tasks,
-      ),
+    final agenda = _builder.build(
+      forDate: date,
+      nowDate: nowDate,
+      nowTime: nowTime,
+      routines: routines,
+      occurrenceStates: states,
+      oneOffTasks: tasks,
     );
+    if (date != nowDate) {
+      return Success<DailyAgenda>(agenda);
+    }
+
+    final candidateDates = DailyAgendaBuilder.carryOverCandidateDates(
+      today: date,
+      routines: routines,
+    ).values.toSet();
+    final carryOverStates = <RoutineOccurrenceState>[];
+    for (final candidateDate in candidateDates) {
+      final candidateStatesResult = await _repository
+          .getOccurrenceStatesAffecting(candidateDate);
+      switch (candidateStatesResult) {
+        case Success<List<RoutineOccurrenceState>>(:final value):
+          carryOverStates.addAll(value);
+        case FailureResult<List<RoutineOccurrenceState>>(:final failure):
+          return FailureResult<DailyAgenda>(failure);
+      }
+    }
+
+    final earlierTasksResult = await _repository.getUnresolvedOneOffTasksBefore(
+      date,
+    );
+    switch (earlierTasksResult) {
+      case FailureResult<List<OneOffTask>>(:final failure):
+        return FailureResult<DailyAgenda>(failure);
+      case Success<List<OneOffTask>>(:final value):
+        return Success<DailyAgenda>(
+          agenda.withCarriedOver(
+            _builder.buildCarriedOver(
+              today: date,
+              routines: routines,
+              occurrenceStates: carryOverStates,
+              earlierOneOffTasks: value,
+            ),
+          ),
+        );
+    }
   }
 }

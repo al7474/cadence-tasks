@@ -109,9 +109,8 @@ class _CadenceAppState extends ConsumerState<CadenceApp> {
 
     switch (result) {
       case Success<Unit>():
-        ref.invalidate(dailyAgendaProvider(item.scheduledDate));
+        break;
       case FailureResult<Unit>(:final failure):
-        ref.invalidate(dailyAgendaProvider(item.scheduledDate));
         _messengerKey.currentState?.showSnackBar(
           SnackBar(content: Text(failure.message)),
         );

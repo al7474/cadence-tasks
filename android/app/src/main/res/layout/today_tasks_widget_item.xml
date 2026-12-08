@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/today_tasks_widget_item_root"
+    style="@style/TodayTasksWidgetTaskRow"
+    android:layout_height="wrap_content"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <TextView
+        android:id="@+id/today_tasks_widget_item_title"
+        style="@style/TodayTasksWidgetTask" />
+
+    <TextView
+        android:id="@+id/today_tasks_widget_item_complete"
+        style="@style/TodayTasksWidgetComplete" />
+</LinearLayout>

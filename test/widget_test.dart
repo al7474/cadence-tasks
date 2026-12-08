@@ -14,9 +14,9 @@ import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/presentation/screens/today_screen.dart';
 import 'package:cadence_tasks/features/calendar/domain/calendar_display_settings.dart';
 import 'package:cadence_tasks/features/calendar/presentation/screens/calendar_screen.dart';
-import 'package:cadence_tasks/features/routines/presentation/screens/routines_screen.dart';
 import 'package:cadence_tasks/features/settings/presentation/screens/settings_screen.dart';
 import 'package:cadence_tasks/features/synchronization/domain/sync_coordinator.dart';
+import 'package:cadence_tasks/features/tasks/presentation/screens/tasks_screen.dart';
 import 'package:cadence_tasks/features/tasks/presentation/widgets/task_editor_sheet.dart';
 import 'package:cadence_tasks/infrastructure/firebase/firebase_bootstrap.dart';
 import 'package:cadence_tasks/infrastructure/widgets/today_widget_updater.dart';
@@ -337,10 +337,12 @@ void main() {
             _NoopNotificationScheduler(),
           ),
           dailyAgendaProvider(today).overrideWith(
-            (ref) async => DailyAgenda(
-              overdue: const [],
-              upcoming: [agendaItem],
-              completed: const [],
+            (ref) => Stream.value(
+              DailyAgenda(
+                overdue: const [],
+                upcoming: [agendaItem],
+                completed: const [],
+              ),
             ),
           ),
         ],
@@ -457,9 +459,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appDatabaseProvider.overrideWithValue(database)],
-        child: const MaterialApp(home: RoutinesScreen()),
+        child: const MaterialApp(home: TasksScreen()),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routines'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New routine'));
     await tester.pumpAndSettle();
@@ -759,10 +763,12 @@ List<Override> _agendaOverrides(LocalDate date, AgendaItem item) {
   return [
     for (var day = 0; day < 7; day++)
       dailyAgendaProvider(weekStart.addDays(day)).overrideWith(
-        (ref) async => DailyAgenda(
-          overdue: const [],
-          upcoming: weekStart.addDays(day) == date ? [item] : const [],
-          completed: const [],
+        (ref) => Stream.value(
+          DailyAgenda(
+            overdue: const [],
+            upcoming: weekStart.addDays(day) == date ? [item] : const [],
+            completed: const [],
+          ),
         ),
       ),
   ];
@@ -808,6 +814,12 @@ final class _NoopNotificationScheduler implements NotificationScheduler {
   @override
   Future<Result<Unit>> cancelAllReminders() async =>
       const Success<Unit>(Unit.value);
+
+  @override
+  Future<Result<Unit>> syncReminders(
+    List<AgendaItem> items, {
+    bool promptForPermissions = true,
+  }) async => const Success<Unit>(Unit.value);
 }
 
 final class _FakeTodayWidgetUpdater implements TodayWidgetUpdater {

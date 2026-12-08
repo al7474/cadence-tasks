@@ -193,6 +193,48 @@ test('unauthenticated clients cannot access user task documents', async () => {
   );
 });
 
+test('task titles and notes have a maximum length', async () => {
+  await testEnvironment.clearFirestore();
+
+  const ownerId = 'length-owner';
+  const firestore = testEnvironment.authenticatedContext(ownerId).firestore();
+  const task = {
+    userId: ownerId,
+    id: 'length-task',
+    title: 'Call the bank',
+    notes: null,
+    scheduledDate: '2026-11-24',
+    scheduledTimeMinutes: null,
+    durationMinutes: null,
+    reminderEnabled: false,
+    status: 'pending',
+    completedAtUtcMillis: null,
+    snoozedUntilUtcMillis: null,
+    updatedAtUtcMillis: 100,
+    deletedAtUtcMillis: null,
+    mutationId: 'length-mutation-1',
+  };
+  const taskReference = doc(firestore, `users/${ownerId}/oneOffTasks/length-task`);
+
+  await assertSucceeds(setDoc(taskReference, task));
+  await assertFails(
+    setDoc(taskReference, {
+      ...task,
+      title: 'x'.repeat(201),
+      updatedAtUtcMillis: 101,
+      mutationId: 'length-mutation-2',
+    }),
+  );
+  await assertFails(
+    setDoc(taskReference, {
+      ...task,
+      notes: 'x'.repeat(2001),
+      updatedAtUtcMillis: 101,
+      mutationId: 'length-mutation-3',
+    }),
+  );
+});
+
 test('calendar task durations require a timed start and must end before midnight', async () => {
   await testEnvironment.clearFirestore();
 

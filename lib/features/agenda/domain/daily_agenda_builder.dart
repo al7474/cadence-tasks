@@ -92,22 +92,7 @@ final class DailyAgendaBuilder {
         continue;
       }
 
-      items.add(
-        AgendaItem(
-          id: 'one-off:${task.id}',
-          sourceId: task.id,
-          sourceDate: task.scheduledDate,
-          title: task.title,
-          kind: AgendaItemKind.oneOff,
-          scheduledDate: task.scheduledDate,
-          scheduledTime: task.scheduledTime,
-          durationMinutes: task.durationMinutes,
-          status: task.status,
-          reminderEnabled: task.reminderEnabled,
-          completedAtUtc: task.completedAtUtc,
-          snoozedUntilUtc: task.snoozedUntilUtc,
-        ),
-      );
+      items.add(_oneOffItem(task));
     }
 
     final overdue = <AgendaItem>[];
@@ -139,6 +124,112 @@ final class DailyAgendaBuilder {
       completed: completed,
       missed: missed,
     );
+  }
+
+  /// Returns the routines whose latest occurrence before [today] may still be
+  /// pending, keyed by routine id. Routines that occur today are excluded
+  /// because today's occurrence replaces the earlier one.
+  static Map<String, LocalDate> carryOverCandidateDates({
+    required LocalDate today,
+    required Iterable<RoutineTemplate> routines,
+  }) {
+    return {
+      for (final routine in routines)
+        if (!RecurrenceEngine.occursOn(routine, today))
+          if (RecurrenceEngine.latestOccurrenceBefore(routine, today)
+              case final date?)
+            routine.id: date,
+    };
+  }
+
+  /// Builds the pending items from earlier days to show alongside [today].
+  ///
+  /// One-off tasks stay until they are resolved. A routine contributes only
+  /// its latest earlier occurrence, and only until its next occurrence arrives.
+  List<AgendaItem> buildCarriedOver({
+    required LocalDate today,
+    required Iterable<RoutineTemplate> routines,
+    required Iterable<RoutineOccurrenceState> occurrenceStates,
+    required Iterable<OneOffTask> earlierOneOffTasks,
+  }) {
+    final statesByKey = <String, RoutineOccurrenceState>{
+      for (final state in occurrenceStates)
+        _stateKey(state.routineId, state.occurrenceDate): state,
+    };
+    final candidates = carryOverCandidateDates(
+      today: today,
+      routines: routines,
+    );
+    final items = <AgendaItem>[];
+
+    for (final routine in routines) {
+      final occurrenceDate = candidates[routine.id];
+      if (occurrenceDate == null) {
+        continue;
+      }
+
+      final state = statesByKey[_stateKey(routine.id, occurrenceDate)];
+      final scheduledDate = state?.rescheduledDate ?? occurrenceDate;
+      if ((state != null && state.status != TaskStatus.pending) ||
+          !scheduledDate.isBefore(today)) {
+        continue;
+      }
+
+      items.add(
+        AgendaItem(
+          id: _routineItemId(routine.id, occurrenceDate),
+          sourceId: routine.id,
+          sourceDate: occurrenceDate,
+          title: routine.title,
+          kind: AgendaItemKind.routine,
+          scheduledDate: scheduledDate,
+          scheduledTime: state?.rescheduledTime ?? routine.targetTime,
+          durationMinutes: routine.durationMinutes,
+          status: TaskStatus.pending,
+          reminderEnabled: routine.reminderEnabled,
+          snoozedUntilUtc: state?.snoozedUntilUtc,
+        ),
+      );
+    }
+
+    for (final task in earlierOneOffTasks) {
+      final item = _oneOffItem(task);
+      if (task.scheduledDate.isBefore(today) &&
+          item.status == TaskStatus.pending) {
+        items.add(item);
+      }
+    }
+
+    return items..sort(_compareByDateAndSchedule);
+  }
+
+  static AgendaItem _oneOffItem(OneOffTask task) {
+    return AgendaItem(
+      id: 'one-off:${task.id}',
+      sourceId: task.id,
+      sourceDate: task.scheduledDate,
+      title: task.title,
+      kind: AgendaItemKind.oneOff,
+      scheduledDate: task.scheduledDate,
+      scheduledTime: task.scheduledTime,
+      durationMinutes: task.durationMinutes,
+      // Tasks closed by the retired automatic missed marking are still open
+      // work, so they are shown as pending.
+      status: task.status == TaskStatus.missed
+          ? TaskStatus.pending
+          : task.status,
+      reminderEnabled: task.reminderEnabled,
+      completedAtUtc: task.completedAtUtc,
+      snoozedUntilUtc: task.snoozedUntilUtc,
+    );
+  }
+
+  static int _compareByDateAndSchedule(AgendaItem first, AgendaItem second) {
+    final dateComparison = first.scheduledDate.compareTo(second.scheduledDate);
+    if (dateComparison != 0) {
+      return dateComparison;
+    }
+    return _compareBySchedule(first, second);
   }
 
   static bool _isOverdue(

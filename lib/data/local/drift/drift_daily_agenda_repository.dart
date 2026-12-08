@@ -33,4 +33,11 @@ final class DriftDailyAgendaRepository implements DailyAgendaRepository {
   Future<Result<List<OneOffTask>>> getOneOffTasksFor(LocalDate date) {
     return _oneOffTasks.getScheduledFor(date);
   }
+
+  @override
+  Future<Result<List<OneOffTask>>> getUnresolvedOneOffTasksBefore(
+    LocalDate date,
+  ) {
+    return _oneOffTasks.getUnresolvedBefore(date);
+  }
 }

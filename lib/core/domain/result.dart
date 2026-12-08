@@ -21,3 +21,14 @@ final class Unit {
 
   static const value = Unit._();
 }
+
+extension ResultValue<T> on Result<T> {
+  /// Returns the success value, or throws a [StateError] with the failure
+  /// message. Use it where a failure is a programming or configuration error.
+  T getOrThrow() {
+    return switch (this) {
+      Success<T>(:final value) => value,
+      FailureResult<T>(:final failure) => throw StateError(failure.message),
+    };
+  }
+}

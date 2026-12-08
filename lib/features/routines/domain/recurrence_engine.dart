@@ -41,6 +41,36 @@ abstract final class RecurrenceEngine {
     }
   }
 
+  /// Returns the most recent occurrence strictly before [date], or null when
+  /// the routine never occurred earlier.
+  static LocalDate? latestOccurrenceBefore(
+    RoutineTemplate routine,
+    LocalDate date,
+  ) {
+    var candidate = date.addDays(-1);
+    final endDate = routine.endDate;
+    if (endDate != null && endDate.isBefore(candidate)) {
+      candidate = endDate;
+    }
+
+    // Every supported recurrence repeats within this window: weekly, monthly,
+    // or every `intervalDays`.
+    final searchDays = switch (routine.recurrence) {
+      IntervalRecurrence(:final intervalDays) => intervalDays,
+      _ => 31,
+    };
+    for (var offset = 0; offset < searchDays; offset++) {
+      if (candidate.isBefore(routine.startDate)) {
+        return null;
+      }
+      if (occursOn(routine, candidate)) {
+        return candidate;
+      }
+      candidate = candidate.addDays(-1);
+    }
+    return null;
+  }
+
   static int _daysInMonth(int year, int month) {
     return DateTime.utc(year, month + 1, 0).day;
   }

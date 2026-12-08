@@ -144,19 +144,31 @@ Map<String, Object?> buildTodayWidgetSnapshot(
           ...agenda.upcoming,
         ].where((item) => item.status == TaskStatus.pending).toList()
         ..sort(_compareBySchedule);
-  final visibleItems = pendingItems.take(6).toList(growable: false);
+  final items = [...agenda.carriedOver, ...pendingItems];
   final dateTime = DateTime(date.year, date.month, date.day);
 
   return {
     'date': date.iso8601,
     'dateLabel': DateFormat('EEE, MMM d', 'en_US').format(dateTime),
-    'pendingCount': pendingItems.length,
-    'remainingCount': pendingItems.length - visibleItems.length,
+    'pendingCount': items.length,
     'tasks': [
-      for (final item in visibleItems)
-        {'id': item.id, 'title': item.title, 'timeLabel': _timeLabel(item)},
+      for (final item in items)
+        {
+          'id': item.id,
+          'title': item.title,
+          'timeLabel': item.scheduledDate.isBefore(date)
+              ? _dateLabel(item.scheduledDate)
+              : _timeLabel(item),
+        },
     ],
   };
+}
+
+String _dateLabel(LocalDate date) {
+  return DateFormat(
+    'MMM d',
+    'en_US',
+  ).format(DateTime(date.year, date.month, date.day));
 }
 
 int _compareBySchedule(AgendaItem first, AgendaItem second) {

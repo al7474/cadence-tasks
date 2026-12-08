@@ -152,40 +152,45 @@ void main() {
     expect(notifications.cancelledItemIds, contains(item.id));
   });
 
-  test('reopening a missed one-off task starts a new grace period', () async {
-    final scheduledDate = date(2026, 11, 21);
-    final task = oneOffTask(
-      id: 'task-reopen',
-      title: 'Review notes',
-      scheduledDate: scheduledDate,
-      scheduledTime: time(8, 0),
-      durationMinutes: 45,
-      reminderEnabled: true,
-      status: TaskStatus.missed,
-    );
-    await tasks.save(task);
-    final item = AgendaItem(
-      id: 'one-off:${task.id}',
-      sourceId: task.id,
-      sourceDate: task.scheduledDate,
-      title: task.title,
-      kind: AgendaItemKind.oneOff,
-      scheduledDate: task.scheduledDate,
-      scheduledTime: task.scheduledTime,
-      status: TaskStatus.missed,
-      reminderEnabled: true,
-    );
+  test(
+    'reopening a missed one-off task restarts its reminder from now',
+    () async {
+      final scheduledDate = date(2026, 11, 21);
+      final task = oneOffTask(
+        id: 'task-reopen',
+        title: 'Review notes',
+        scheduledDate: scheduledDate,
+        scheduledTime: time(8, 0),
+        durationMinutes: 45,
+        reminderEnabled: true,
+        status: TaskStatus.missed,
+      );
+      await tasks.save(task);
+      final item = AgendaItem(
+        id: 'one-off:${task.id}',
+        sourceId: task.id,
+        sourceDate: task.scheduledDate,
+        title: task.title,
+        kind: AgendaItemKind.oneOff,
+        scheduledDate: task.scheduledDate,
+        scheduledTime: task.scheduledTime,
+        status: TaskStatus.missed,
+        reminderEnabled: true,
+      );
 
-    expect(
-      await controller.setStatus(item, TaskStatus.pending),
-      isA<Success<Unit>>(),
-    );
+      expect(
+        await controller.setStatus(item, TaskStatus.pending),
+        isA<Success<Unit>>(),
+      );
 
-    final reopened = valueOf(await tasks.getScheduledFor(scheduledDate)).single;
-    expect(reopened.status, TaskStatus.pending);
-    expect(reopened.durationMinutes, 45);
-    expect(reopened.snoozedUntilUtc, DateTime(2026, 11, 21, 10).toUtc());
-  });
+      final reopened = valueOf(
+        await tasks.getScheduledFor(scheduledDate),
+      ).single;
+      expect(reopened.status, TaskStatus.pending);
+      expect(reopened.durationMinutes, 45);
+      expect(reopened.snoozedUntilUtc, DateTime(2026, 11, 21, 10).toUtc());
+    },
+  );
 
   test('deleting a one-off task cancels its reminder', () async {
     final scheduledDate = date(2026, 11, 21);
@@ -250,6 +255,14 @@ final class _FakeNotificationScheduler implements NotificationScheduler {
 
   @override
   Future<Result<Unit>> cancelAllReminders() async {
+    return const Success<Unit>(Unit.value);
+  }
+
+  @override
+  Future<Result<Unit>> syncReminders(
+    List<AgendaItem> items, {
+    bool promptForPermissions = true,
+  }) async {
     return const Success<Unit>(Unit.value);
   }
 }

@@ -1,4 +1,5 @@
 import 'package:cadence_tasks/app/providers.dart';
+import 'package:cadence_tasks/app/undo_snack_bar.dart';
 import 'package:cadence_tasks/core/domain/local_date.dart';
 import 'package:cadence_tasks/core/domain/local_time.dart';
 import 'package:cadence_tasks/core/domain/result.dart';
@@ -6,6 +7,7 @@ import 'package:cadence_tasks/core/domain/task_status.dart';
 import 'package:cadence_tasks/features/agenda/domain/agenda_item.dart';
 import 'package:cadence_tasks/features/agenda/domain/daily_agenda.dart';
 import 'package:cadence_tasks/features/agenda/presentation/controllers/agenda_actions_controller.dart';
+import 'package:cadence_tasks/features/tasks/domain/one_off_task.dart';
 import 'package:cadence_tasks/features/tasks/presentation/widgets/task_editor_sheet.dart';
 // Keep compatibility with the declared Flutter 3.38.1 minimum.
 // ignore: deprecated_member_use
@@ -21,20 +23,25 @@ class TodayScreen extends ConsumerStatefulWidget {
 }
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
-  late LocalDate _selectedDate = LocalDate.fromDateTime(DateTime.now());
+  // Null while the screen follows the current day.
+  LocalDate? _pinnedDate;
+
+  LocalDate get _selectedDate => _pinnedDate ?? ref.read(todayProvider);
 
   @override
   Widget build(BuildContext context) {
-    final agenda = ref.watch(dailyAgendaProvider(_selectedDate));
+    final today = ref.watch(todayProvider);
+    final selectedDate = _pinnedDate ?? today;
+    final agenda = ref.watch(dailyAgendaProvider(selectedDate));
 
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_isToday ? 'Today' : 'Agenda'),
+            Text(selectedDate == today ? 'Today' : 'Agenda'),
             Text(
-              _formatDate(_selectedDate),
+              _formatDate(selectedDate),
               style: Theme.of(context).textTheme.labelMedium,
             ),
           ],
@@ -48,9 +55,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         ],
       ),
       body: agenda.when(
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => _ErrorView(
-          onRetry: () => ref.invalidate(dailyAgendaProvider(_selectedDate)),
+          onRetry: () => ref.invalidate(dailyAgendaProvider(selectedDate)),
         ),
         data: _buildAgenda,
       ),
@@ -60,10 +68,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         label: const Text('Add task'),
       ),
     );
-  }
-
-  bool get _isToday {
-    return _selectedDate == LocalDate.fromDateTime(DateTime.now());
   }
 
   Widget _buildAgenda(DailyAgenda agenda) {
@@ -80,6 +84,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           _AgendaSummary(agenda: agenda),
+          if (agenda.carriedOver.isNotEmpty)
+            _section(
+              title: 'From earlier days',
+              items: agenda.carriedOver,
+              color: Theme.of(context).colorScheme.error,
+              showDates: true,
+            ),
           if (agenda.overdue.isNotEmpty)
             _section(
               title: 'Overdue',
@@ -113,6 +124,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     required String title,
     required List<AgendaItem> items,
     required Color color,
+    bool showDates = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -139,11 +151,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           for (final item in items)
             _AgendaItemCard(
               item: item,
+              showDate: showDates,
               onEdit: () => _editTask(item),
               onComplete: () => _perform(item, _AgendaAction.complete),
               onSkip: () => _perform(item, _AgendaAction.skip),
               onSnooze: () => _perform(item, _AgendaAction.snooze),
               onReschedule: () => _reschedule(item),
+              onMoveToToday: showDates
+                  ? () => _perform(item, _AgendaAction.moveToToday)
+                  : null,
               onUndo: () => _perform(item, _AgendaAction.undo),
               onDelete: () => _deleteTask(item),
             ),
@@ -153,15 +169,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 
   Future<void> _addTask() async {
-    final saved = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => TaskEditorSheet(initialDate: _selectedDate),
     );
-    if (saved == true && mounted) {
-      ref.invalidate(dailyAgendaProvider(_selectedDate));
-    }
   }
 
   Future<void> _editTask(AgendaItem item) async {
@@ -216,16 +229,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     if (!mounted) {
       return;
     }
-    final saved = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => editor,
     );
-    if (saved == true && mounted) {
-      ref.invalidate(dailyAgendaProvider);
-      ref.invalidate(routinesProvider);
-    }
   }
 
   Future<void> _selectDate() async {
@@ -244,7 +253,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
 
     setState(() {
-      _selectedDate = LocalDate.fromDateTime(selected);
+      final date = LocalDate.fromDateTime(selected);
+      _pinnedDate = date == ref.read(todayProvider) ? null : date;
     });
   }
 
@@ -275,6 +285,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       case _AgendaAction.undo:
         operation = controller.setStatus(item, TaskStatus.pending);
         break;
+      case _AgendaAction.moveToToday:
+        operation = controller.reschedule(item, date: ref.read(todayProvider));
+        break;
       case _AgendaAction.delete:
         await _deleteTask(item);
         return;
@@ -286,10 +299,29 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     switch (result) {
       case Success<Unit>():
-        ref.invalidate(dailyAgendaProvider(_selectedDate));
+        if (action == _AgendaAction.complete || action == _AgendaAction.skip) {
+          showUndoSnackBar(
+            context,
+            message: action == _AgendaAction.complete
+                ? 'Task completed.'
+                : 'Task skipped.',
+            onUndo: () => _undoStatus(item),
+          );
+        }
       case FailureResult<Unit>(:final failure):
-        ref.invalidate(dailyAgendaProvider(_selectedDate));
         _showError(failure.message);
+    }
+  }
+
+  Future<void> _undoStatus(AgendaItem item) async {
+    final result = await ref
+        .read(agendaActionsControllerProvider)
+        .setStatus(item, TaskStatus.pending);
+    if (!mounted) {
+      return;
+    }
+    if (result case FailureResult<Unit>(:final failure)) {
+      _showError(failure.message);
     }
   }
 
@@ -356,26 +388,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete task?'),
-        content: Text('Delete "${item.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
+    final snapshot = switch (await ref
+        .read(oneOffTaskRepositoryProvider)
+        .getScheduledFor(item.scheduledDate)) {
+      Success<List<OneOffTask>>(:final value) => value.firstWhere(
+        (task) => task.id == item.sourceId,
+        orElse: () => throw StateError('Task ${item.sourceId} was not found.'),
       ),
-    );
-    if (confirmed != true || !mounted) {
-      return;
-    }
+      FailureResult<List<OneOffTask>>(:final failure) => throw StateError(
+        failure.message,
+      ),
+    };
 
     final result = await ref
         .read(agendaActionsControllerProvider)
@@ -385,10 +408,25 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
     switch (result) {
       case Success<Unit>():
-        ref.invalidate(dailyAgendaProvider(_selectedDate));
+        showUndoSnackBar(
+          context,
+          message: 'Task deleted.',
+          onUndo: () => _restoreTask(snapshot),
+        );
       case FailureResult<Unit>(:final failure):
-        ref.invalidate(dailyAgendaProvider(_selectedDate));
         _showError(failure.message);
+    }
+  }
+
+  Future<void> _restoreTask(OneOffTask task) async {
+    final result = await ref
+        .read(agendaActionsControllerProvider)
+        .restoreOneOffTask(task);
+    if (!mounted) {
+      return;
+    }
+    if (result case FailureResult<Unit>(:final failure)) {
+      _showError(failure.message);
     }
   }
 
@@ -413,7 +451,10 @@ class _AgendaSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = agenda.overdue.length + agenda.upcoming.length;
+    final pendingCount =
+        agenda.carriedOver.length +
+        agenda.overdue.length +
+        agenda.upcoming.length;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -458,6 +499,8 @@ class _AgendaItemCard extends StatelessWidget {
     required this.onReschedule,
     required this.onUndo,
     required this.onDelete,
+    this.onMoveToToday,
+    this.showDate = false,
   });
 
   final AgendaItem item;
@@ -468,6 +511,8 @@ class _AgendaItemCard extends StatelessWidget {
   final VoidCallback onReschedule;
   final VoidCallback onUndo;
   final VoidCallback onDelete;
+  final VoidCallback? onMoveToToday;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
@@ -482,6 +527,14 @@ class _AgendaItemCard extends StatelessWidget {
             : Icons.check_circle_outline,
     };
     final subtitle = [
+      if (showDate)
+        DateFormat('EEE, MMM d', 'en_US').format(
+          DateTime(
+            item.scheduledDate.year,
+            item.scheduledDate.month,
+            item.scheduledDate.day,
+          ),
+        ),
       item.scheduledTime == null
           ? 'Any time'
           : TimeOfDay(
@@ -491,7 +544,7 @@ class _AgendaItemCard extends StatelessWidget {
       item.kind == AgendaItemKind.routine ? 'Routine' : 'Task',
     ].join(' · ');
 
-    return Card(
+    final card = Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: Icon(
@@ -534,6 +587,8 @@ class _AgendaItemCard extends StatelessWidget {
                     onSnooze();
                   case _AgendaAction.reschedule:
                     onReschedule();
+                  case _AgendaAction.moveToToday:
+                    onMoveToToday?.call();
                   case _AgendaAction.undo:
                     onUndo();
                   case _AgendaAction.delete:
@@ -550,6 +605,11 @@ class _AgendaItemCard extends StatelessWidget {
                     value: _AgendaAction.complete,
                     child: Text('Complete'),
                   ),
+                  if (onMoveToToday != null)
+                    const PopupMenuItem(
+                      value: _AgendaAction.moveToToday,
+                      child: Text('Move to today'),
+                    ),
                   const PopupMenuItem(
                     value: _AgendaAction.snooze,
                     child: Text('Snooze 10 minutes'),
@@ -576,6 +636,59 @@ class _AgendaItemCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+    if (status != TaskStatus.pending) {
+      return card;
+    }
+
+    // Swipe left completes and swipe right skips. The item leaves this list
+    // once the new status is saved, so the gesture never stays pending.
+    return Dismissible(
+      key: ValueKey<String>('agenda-${item.id}'),
+      background: _swipeBackground(
+        context,
+        icon: Icons.skip_next,
+        label: 'Skip',
+        alignment: Alignment.centerLeft,
+      ),
+      secondaryBackground: _swipeBackground(
+        context,
+        icon: Icons.check,
+        label: 'Complete',
+        alignment: Alignment.centerRight,
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.endToStart) {
+          onComplete();
+        } else {
+          onSkip();
+        }
+        return false;
+      },
+      child: card,
+    );
+  }
+
+  static Widget _swipeBackground(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required Alignment alignment,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      margin: const EdgeInsets.only(bottom: 8),
+      color: colors.secondaryContainer,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: colors.onSecondaryContainer),
+          const SizedBox(width: 8),
+          Text(label, style: TextStyle(color: colors.onSecondaryContainer)),
+        ],
       ),
     );
   }
@@ -654,4 +767,13 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-enum _AgendaAction { edit, complete, skip, snooze, reschedule, undo, delete }
+enum _AgendaAction {
+  edit,
+  complete,
+  skip,
+  snooze,
+  reschedule,
+  moveToToday,
+  undo,
+  delete,
+}

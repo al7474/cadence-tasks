@@ -462,8 +462,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() {
       _isWorking = false;
     });
-    ref.invalidate(dailyAgendaProvider);
-    ref.invalidate(routinesProvider);
     if (notifications case FailureResult<Unit>(:final failure)) {
       _showError(
         'Local data was deleted, but reminders could not be cancelled: '
